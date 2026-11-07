@@ -59,6 +59,9 @@ item-sfx = SFX-Lautstärke
 item-bgm = Hintergrundmusik-Lautstärke
 item-use-system-inputbox = Systemeingabefeld verwenden
 item-use-system-inputbox-sub = Wenn aktiviert, übernimmt das Spiel das Eingabefeld nicht mehr; die gesamte Texteingabe erfolgt über das System
+item-web-select = Externe Web-Liedauswahl
+item-web-select-sub = Wenn aktiviert, können andere Geräte unter { $addr } Lieder auswählen.
+item-web-select-failed = Der externe Web-Liedauswahl-Dienst konnte nicht gestartet werden.
 
 item-cali = Offset anpassen
 

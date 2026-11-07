@@ -59,6 +59,9 @@ item-sfx = Âm lượng Note
 item-bgm = Âm lượng nhạc nền
 item-use-system-inputbox = Dùng hộp nhập hệ thống
 item-use-system-inputbox-sub = Khi bật, trò chơi sẽ không còn tiếp quản hộp nhập; mọi nhập văn bản đều do hệ thống cung cấp
+item-web-select = Chọn bài qua Web bên ngoài
+item-web-select-sub = Khi bật, thiết bị khác có thể chọn bài tại { $addr }.
+item-web-select-failed = Không thể khởi động dịch vụ chọn bài qua web.
 
 item-cali = Hiệu chỉnh
 

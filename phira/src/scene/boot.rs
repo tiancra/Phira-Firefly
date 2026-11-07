@@ -1238,10 +1238,12 @@ impl Scene for BootScene {
                     PENDING_MAIN.with(|it| *it.borrow_mut() = Some(main));
                 }
                 if let Some(ob) = self.onboarding.take() {
+                    crate::web_select::mark_ready();
                     return NextScene::Replace(Box::new(ob));
                 }
             }
             if let Some(main) = self.main_scene.take() {
+                crate::web_select::mark_ready();
                 return NextScene::Replace(Box::new(main));
             }
         }

@@ -60,6 +60,9 @@ item-sfx = SFX Volume
 item-bgm = BGM Volume
 item-use-system-inputbox = Use System Input Box
 item-use-system-inputbox-sub = When enabled, the game will no longer take over the input box; all text input is provided by the system
+item-web-select = External Web Song Select
+item-web-select-sub = Once enabled, other devices can pick songs at { $addr }.
+item-web-select-failed = Failed to start the external web song select service.
 
 item-cali = Adjust Offset
 item-preferred-sample-rate = Preferred Sample Rate

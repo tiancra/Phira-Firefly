@@ -332,6 +332,8 @@ pub struct SongScene {
     info: BriefChartInfo,
     local_path: Option<String>,
     xcsim: bool,
+    /// 是否由网页点歌（局域网播放列表）打开；游玩结束后会自动接续队列
+    from_web: bool,
 
     downloading: Option<Downloading>,
     loading_last: f32,
@@ -474,6 +476,27 @@ impl SongScene {
         Self::new_xcsim(chart, local_path, icons, rank_icons, mods, xcsim)
     }
 
+    /// 标记该预览由网页点歌打开：游玩结束会自动接续播放列表。
+    pub fn set_from_web(&mut self) {
+        self.from_web = true;
+    }
+
+    /// 游玩结束后按播放列表接续下一首（替换当前预览场景）。
+    fn advance_to_queued_chart(&mut self) {
+        if self.next_scene.is_some() {
+            return;
+        }
+        let Some(song) = crate::web_select::advance_queue() else {
+            return;
+        };
+        match crate::web_select::build_scene(&song) {
+            Ok(scene) => {
+                self.next_scene = Some(NextScene::Replace(scene));
+            }
+            Err(err) => warn!(?err, "failed to open next queued chart"),
+        }
+    }
+
     /// Same as [`SongScene::new`], but fetch the chart from the XC-SIM server.
     pub fn new_xcsim(mut chart: ChartItem, local_path: Option<String>, icons: Arc<Icons>, rank_icons: [SafeTexture; 8], mods: Mods, xcsim: bool) -> Self {
         if let Some(path) = &local_path {
@@ -597,6 +620,7 @@ impl SongScene {
             info: chart.info,
             local_path,
             xcsim,
+            from_web: false,
 
             downloading: None,
             loading_last: 0.,
@@ -2282,6 +2306,9 @@ impl Scene for SongScene {
                     self.record = Some(*rec);
                 }
                 self.load_ldb();
+                if self.from_web {
+                    self.advance_to_queued_chart();
+                }
                 return Ok(());
             }
         };
@@ -2339,6 +2366,21 @@ impl Scene for SongScene {
             preview.play()?;
         }
         Ok(())
+    }
+
+    fn on_covered(&mut self) {
+        // 被外部点歌打开的新预览覆盖时，停止当前预览音乐的播放
+        if let Some(preview) = &mut self.preview {
+            let _ = preview.pause();
+        }
+    }
+
+    fn replaceable_by_external_overlay(&self) -> bool {
+        true
+    }
+
+    fn external_status(&self) -> Option<prpr::scene::ExternalStatus> {
+        Some(prpr::scene::ExternalStatus::Preview { name: self.info.name.clone() })
     }
 
     fn enter(&mut self, tm: &mut TimeManager, _target: Option<RenderTarget>) -> Result<()> {

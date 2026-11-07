@@ -59,6 +59,9 @@ item-sfx = เสียง Sound effect
 item-bgm = เสียง BGM
 item-use-system-inputbox = ใช้กล่องป้อนข้อความของระบบ
 item-use-system-inputbox-sub = เมื่อเปิดใช้งาน เกมจะไม่ควบคุมกล่องป้อนข้อความ ข้อมูลทั้งหมดจะถูกป้อนโดยระบบ
+item-web-select = เลือกเพลงผ่านเว็บภายนอก
+item-web-select-sub = เมื่อเปิดใช้งาน อุปกรณ์อื่นสามารถเลือกเพลงได้ที่ { $addr }
+item-web-select-failed = ไม่สามารถเริ่มบริการเลือกเพลงผ่านเว็บได้
 
 item-cali = ปรับ Offset
 

@@ -54,6 +54,9 @@ item-sfx = 효과음 볼륨
 item-bgm = BGM 볼륨
 item-use-system-inputbox = 시스템 입력 창 사용
 item-use-system-inputbox-sub = 활성화하면 게임이 입력 창을 관리하지 않습니다. 모든 문자 입력은 시스템이 제공합니다
+item-web-select = 외부 웹 선곡 사용
+item-web-select-sub = 활성화하면 다른 기기에서 { $addr } 로 선곡할 수 있습니다.
+item-web-select-failed = 외부 웹 선곡 서비스를 시작할 수 없습니다.
 
 item-cali = 오프셋 조정
 

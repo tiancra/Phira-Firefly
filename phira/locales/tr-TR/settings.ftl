@@ -46,6 +46,9 @@ item-sfx = Ses efektleri
 item-bgm = Arkaplan müziği
 item-use-system-inputbox = Sistem Giriş Kutusunu Kullan
 item-use-system-inputbox-sub = Etkinleştirildiğinde oyun giriş kutusunu devralmaz; tüm metin girişi sistem tarafından sağlanır
+item-web-select = Harici Web Şarkı Seçimi
+item-web-select-sub = Etkinleştirildiğinde diğer cihazlar { $addr } adresinden şarkı seçebilir.
+item-web-select-failed = Harici web şarkı seçimi servisi başlatılamadı.
 
 item-cali = Dengeyi ayarla
 

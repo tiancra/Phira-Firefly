@@ -226,6 +226,11 @@ impl HomePage {
 
         Ok(res)
     }
+
+    /// 供外部（如网页点歌）复用主页图标。
+    pub fn icons(&self) -> Arc<Icons> {
+        Arc::clone(&self.icons)
+    }
 }
 
 impl HomePage {

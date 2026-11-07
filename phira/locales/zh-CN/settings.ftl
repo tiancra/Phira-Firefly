@@ -60,6 +60,9 @@ item-sfx = 音效音量
 item-bgm = BGM 音量
 item-use-system-inputbox = 使用系统输入框
 item-use-system-inputbox-sub = 启用后游戏将不再接管输入框，所有文字输入均由系统提供
+item-web-select = 启用外部网页点歌
+item-web-select-sub = 启用后可以使用其它设备访问 { $addr } 点歌
+item-web-select-failed = 无法启动外部网页点歌服务
 
 item-cali = 调整延迟
 item-preferred-sample-rate = 首选采样率

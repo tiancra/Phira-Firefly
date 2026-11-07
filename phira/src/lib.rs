@@ -30,6 +30,7 @@ mod tags;
 mod theme;
 mod threed;
 mod uml;
+mod web_select;
 
 use anyhow::Result;
 use core::f64;
@@ -51,7 +52,7 @@ use std::{
     collections::VecDeque,
     sync::{mpsc, Mutex},
 };
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 #[cfg(target_os = "android")]
 use jni::{
@@ -265,6 +266,11 @@ async fn the_main() -> Result<()> {
     sync_data();
     save_data()?;
 
+    // 外部网页点歌：按存档配置决定是否启动局域网 HTTP 服务
+    if let Err(err) = web_select::apply_config() {
+        error!(?err, "failed to start web song-select server");
+    }
+
     // 初始化渲染后端（wgpu/Vulkan 或 OpenGL 兜底）
     let selected_backend = get_data().config.render_backend;
     prpr::render_backend::init_render_backend(selected_backend);
@@ -477,6 +483,28 @@ async fn the_main() -> Result<()> {
             prpr::log::LOG_OVERLAY_ENABLED
                 .store(get_data().config.log_overlay, std::sync::atomic::Ordering::Relaxed);
             m.update()?;
+            // 外部网页：同步当前游玩状态（谱面名 + Perfect/Good/Bad/Miss）
+            web_select::update_status(m.scenes.last().and_then(|it| it.external_status()));
+            // 外部网页点歌：仅在非游玩界面时进入谱面预览
+            if m.top_accepts_external_overlay() && web_select::is_ready() {
+                if let Some(song) = web_select::pending() {
+                    match web_select::build_scene(&song) {
+                        Ok(scene) => {
+                            web_select::take_pending();
+                            // 已在谱面预览界面时先按正常返回的方式退出旧预览，避免重复播放
+                            while m.scenes.len() > 1 && m.scenes.last().is_some_and(|it| it.replaceable_by_external_overlay()) {
+                                if let Some(top) = m.scenes.last_mut() {
+                                    top.on_covered();
+                                }
+                                m.pop_scene_silently();
+                            }
+                            prpr::ui::chart_preview_sfx();
+                            m.push_scene(scene)?;
+                        }
+                        Err(err) => warn!(?err, "failed to open chart selected from web"),
+                    }
+                }
+            }
             m.render(&mut painter)?;
             if let Ok(paused) = rx.try_recv() {
                 if paused {

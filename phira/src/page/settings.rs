@@ -603,6 +603,7 @@ struct GeneralList {
     anys_gateway_btn: DRectButton,
     watch_tutorial_btn: DRectButton,
     system_inputbox_btn: DRectButton,
+    web_select_btn: DRectButton,
 
     cache_size: Option<u64>,
     cache_task: Option<Task<Result<u64>>>,
@@ -645,6 +646,7 @@ impl GeneralList {
             anys_gateway_btn: DRectButton::new(),
             watch_tutorial_btn: DRectButton::new(),
             system_inputbox_btn: DRectButton::new(),
+            web_select_btn: DRectButton::new(),
 
             cache_size: None,
             cache_task: None,
@@ -736,6 +738,16 @@ impl GeneralList {
         if self.system_inputbox_btn.touch(touch, t) {
             config.use_system_inputbox ^= true;
             prpr::scene::USE_SYSTEM_INPUTBOX.store(config.use_system_inputbox, Ordering::Relaxed);
+            return Ok(Some(true));
+        }
+        if self.web_select_btn.touch(touch, t) {
+            let enabled = !config.web_song_select;
+            config.web_song_select = enabled;
+            if let Err(err) = crate::web_select::apply_config() {
+                get_data_mut().config.web_song_select = !enabled;
+                let _ = crate::web_select::apply_config();
+                show_error(err.context(tl!("item-web-select-failed")));
+            }
             return Ok(Some(true));
         }
         #[cfg(not(target_env = "ohos"))]
@@ -867,6 +879,10 @@ impl GeneralList {
         item! {
             render_title(ui, tl!("item-use-system-inputbox"), Some(tl!("item-use-system-inputbox-sub")));
             render_switch(ui, rr, t, &mut self.system_inputbox_btn, config.use_system_inputbox);
+        }
+        item! {
+            render_title(ui, tl!("item-web-select"), Some(Cow::Owned(tl!("item-web-select-sub", "addr" => crate::web_select::address()))));
+            render_switch(ui, rr, t, &mut self.web_select_btn, config.web_song_select);
         }
         item! {
             render_title(ui, tl!("item-prefer-reduced-motion"), Some(tl!("item-prefer-reduced-motion-sub")));

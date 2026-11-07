@@ -46,6 +46,9 @@ item-sfx = Volume do efeito sonoro
 item-bgm = Volume da música de fundo
 item-use-system-inputbox = Usar caixa de entrada do sistema
 item-use-system-inputbox-sub = Quando ativado, o jogo não assume mais a caixa de entrada; toda entrada de texto é fornecida pelo sistema
+item-web-select = Seleção de Músicas via Web
+item-web-select-sub = Quando ativado, outros dispositivos podem escolher músicas em { $addr }.
+item-web-select-failed = Falha ao iniciar o serviço de seleção de músicas.
 
 item-cali = Ajustar deslocamento
 

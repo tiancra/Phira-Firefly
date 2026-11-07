@@ -116,7 +116,10 @@ impl MainScene {
         };
 
         let mut sf = Self::new_inner(bgm, fallback).await?;
-        sf.pages.push(Box::new(HomePage::new().await?));
+        let home = HomePage::new().await?;
+        // 外部网页点歌需要图标来构造谱面预览场景
+        crate::web_select::set_scene_context(home.icons(), sf.state.icons.clone());
+        sf.pages.push(Box::new(home));
         Ok(sf)
     }
 
@@ -286,6 +289,13 @@ impl Scene for MainScene {
         self.state.update(tm);
         self.pages.last_mut().unwrap().pause()?;
         Ok(())
+    }
+
+    fn on_covered(&mut self) {
+        // 外部（网页点歌）打开的谱面预览等价于正常进入：淡出主页 BGM
+        if let Some(bgm) = &mut self.bgm {
+            let _ = bgm.fade_out(0.5);
+        }
     }
 
     fn touch(&mut self, tm: &mut TimeManager, touch: &Touch) -> Result<bool> {

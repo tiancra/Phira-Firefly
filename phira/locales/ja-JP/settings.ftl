@@ -41,6 +41,9 @@ item-music = BGM音量
 item-sfx = SE音量
 item-use-system-inputbox = システムの入力框を使用
 item-use-system-inputbox-sub = 有効にするとゲームは入力框を掲管しなくなり、すべてのテキスト入力はシステムが提供します
+item-web-select = 外部Web選曲を有効化
+item-web-select-sub = 有効にすると、他の端末から { $addr } で選曲できます。
+item-web-select-failed = 外部Web選曲サービスを起動できませんでした。
 
 item-cali = 判定調整
 item-insecure = 安全でないモード

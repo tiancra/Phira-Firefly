@@ -46,6 +46,9 @@ item-sfx = Volume efek suara
 item-bgm = Volume BGM
 item-use-system-inputbox = Gunakan Kotak Input Sistem
 item-use-system-inputbox-sub = Saat diaktifkan, game tidak lagi mengambil alih kotak input; semua input teks disediakan oleh sistem
+item-web-select = Pilih Lagu via Web Eksternal
+item-web-select-sub = Setelah diaktifkan, perangkat lain dapat memilih lagu di { $addr }.
+item-web-select-failed = Gagal memulai layanan pemilihan lagu web.
 
 item-cali = Penyesuaian offset
 

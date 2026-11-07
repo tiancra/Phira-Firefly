@@ -2552,4 +2552,19 @@ impl Scene for GameScene {
     fn nav_enabled(&self) -> bool {
         !matches!(self.state, State::Playing) || self.game_paused
     }
+
+    fn accepts_external_overlay(&self) -> bool {
+        false
+    }
+
+    fn external_status(&self) -> Option<crate::scene::ExternalStatus> {
+        let counts = self.judge.counts();
+        Some(crate::scene::ExternalStatus::Playing {
+            name: self.res.info.name.clone(),
+            perfect: counts[0],
+            good: counts[1],
+            bad: counts[2],
+            miss: counts[3],
+        })
+    }
 }

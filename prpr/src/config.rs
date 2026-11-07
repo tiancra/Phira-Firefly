@@ -154,6 +154,10 @@ pub struct Config {
     #[serde(default)]
     pub log_overlay: bool,
 
+    /// Whether to serve the LAN song-select web page (`http://<lan-ip>:12356`).
+    #[serde(default)]
+    pub web_song_select: bool,
+
     /// Whether to run the arcade-style hardware/file self test before boot.
     #[serde(default)]
     pub startup_post: bool,
@@ -214,6 +218,7 @@ impl Default for Config {
 
             debug_console: false,
             log_overlay: false,
+            web_song_select: false,
             startup_post: false,
 
             autoplay: None,

@@ -41,6 +41,9 @@ item-music = Głośność muzyki
 item-sfx = Głośność SFX
 item-use-system-inputbox = Użyj systemowego pola wprowadzania
 item-use-system-inputbox-sub = Po włączeniu gra nie przejmuje już pola wprowadzania; całe wprowadzanie tekstu zapewnia system
+item-web-select = Zewnętrzny wybór utworów w sieci
+item-web-select-sub = Po włączeniu inne urządzenia mogą wybierać utwory pod adresem { $addr }.
+item-web-select-failed = Nie udało się uruchomić usługi wyboru utworów.
 
 item-cali = Ustaw opóźnienie
 

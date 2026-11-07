@@ -924,6 +924,14 @@ pub fn return_file(id: String, file: String) {
     *CHOSEN_FILE.lock().unwrap() = (Some(id), Some(file));
 }
 
+/// 供外部观察者（如局域网网页点歌）同步的实时状态。
+pub enum ExternalStatus {
+    /// 停在谱面预览界面。
+    Preview { name: String },
+    /// 正在游玩。
+    Playing { name: String, perfect: u32, good: u32, bad: u32, miss: u32 },
+}
+
 pub trait Scene {
     fn enter(&mut self, _tm: &mut TimeManager, _target: Option<RenderTarget>) -> Result<()> {
         Ok(())
@@ -947,6 +955,29 @@ pub trait Scene {
     }
     fn nav_enabled(&self) -> bool {
         true
+    }
+
+    /// Whether a scene opened from outside the game (e.g. the LAN song-select web page)
+    /// is allowed to be pushed above this one.
+    fn accepts_external_overlay(&self) -> bool {
+        true
+    }
+
+    /// Called on the current top scene right before another scene is pushed above it
+    /// from outside the normal navigation flow (e.g. the LAN song-select web page).
+    /// Scenes holding resources such as audio should release them here.
+    fn on_covered(&mut self) {}
+
+    /// Whether a scene opened from outside the game should *replace* this scene
+    /// instead of being stacked on top of it (e.g. re-opening the chart preview from
+    /// the song-select web page). Replaced scenes are popped silently.
+    fn replaceable_by_external_overlay(&self) -> bool {
+        false
+    }
+
+    /// 实时状态，供局域网网页同步当前游玩进度。
+    fn external_status(&self) -> Option<ExternalStatus> {
+        None
     }
 }
 
@@ -1290,6 +1321,38 @@ impl Main {
 
     pub fn should_exit(&self) -> bool {
         self.should_exit
+    }
+
+    /// Pushes a scene on top of the current one, with the same semantics as
+    /// [`NextScene::Overlay`].
+    pub fn push_scene(&mut self, mut scene: Box<dyn Scene>) -> Result<()> {
+        if let Some(top) = self.scenes.last_mut() {
+            top.on_covered();
+        }
+        self.times.push(self.tm.now());
+        scene.enter(&mut self.tm, self.target_chooser.choose())?;
+        self.scenes.push(scene);
+        Ok(())
+    }
+
+    /// Pops the top-most scene without re-entering the one below it. Used when the
+    /// popped scene is immediately replaced by another one.
+    pub fn pop_scene_silently(&mut self) {
+        if self.scenes.len() > 1 {
+            self.scenes.pop();
+            if let Some(time) = self.times.pop() {
+                self.tm.seek_to(time);
+            }
+        }
+    }
+
+    /// Whether an externally requested scene (e.g. the LAN song-select web page) may be
+    /// opened above the current one. Always `false` in the gameplay scene.
+    pub fn top_accepts_external_overlay(&self) -> bool {
+        self.scenes
+            .last()
+            .map(|it| it.nav_enabled() && it.accepts_external_overlay())
+            .unwrap_or(false)
     }
 
     fn handle_nav_actions(

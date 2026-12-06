@@ -1,4 +1,4 @@
-﻿//! Http client for the XC-SIM chart server (csvr).
+//! Http client for the XC-SIM chart server (csvr).
 //! The server protocol is documented in `Document/read.md`, `Document/login.md` and
 //! `Document/token.md`. It is a separate account/login system from Phira, so it keeps its own
 //! client and access token and is unaffected by the Phira account.
@@ -115,13 +115,11 @@ async fn recv_raw(request: RequestBuilder) -> Result<Response> {
 
 /// `POST /register` — create an XC-SIM account (does not log in).
 pub async fn register(email: &str, username: &str, password: &str) -> Result<()> {
-    recv_raw(
-        request(Method::POST, "/register").json(&serde_json::json!({
-            "email": email,
-            "name": username,
-            "password": password,
-        })),
-    )
+    recv_raw(request(Method::POST, "/register").json(&serde_json::json!({
+        "email": email,
+        "name": username,
+        "password": password,
+    })))
     .await?;
     Ok(())
 }

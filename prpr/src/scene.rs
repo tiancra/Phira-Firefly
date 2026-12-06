@@ -7,7 +7,7 @@ mod ending;
 pub use ending::{EndingScene, RecordUpdateState};
 
 mod game;
-pub use game::{GameMode, GameScene, MpResult, SimpleRecord, mp_reset_result, mp_take_result};
+pub use game::{mp_reset_result, mp_take_result, GameMode, GameScene, MpResult, SimpleRecord};
 
 mod gamepad_test;
 pub use gamepad_test::GamepadTestScene;
@@ -20,7 +20,7 @@ use crate::{
     ext::{semi_white, LocalTask, RectExt, SafeTexture},
     judge::Judge,
     time::TimeManager,
-    ui::{BillBoard, Dialog, DRectButton, Message, MessageHandle, MessageKind, TextPainter, Ui},
+    ui::{BillBoard, DRectButton, Dialog, Message, MessageHandle, MessageKind, TextPainter, Ui},
 };
 use anyhow::{Error, Result};
 use cfg_if::cfg_if;
@@ -30,7 +30,10 @@ use std::{
     any::Any,
     borrow::Cow,
     cell::RefCell,
-    sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 use tracing::warn;
 
@@ -278,7 +281,7 @@ impl InputDialog {
     /// 复制选区
     fn copy(&self) {
         if let Some((s, e)) = self.selection {
-            unsafe { get_internal_gl() }.quad_context.clipboard_set(&self.text[s..e]);
+            miniquad::window::clipboard_set(&self.text[s..e]);
         }
     }
 
@@ -290,7 +293,7 @@ impl InputDialog {
 
     /// 粘贴剪贴板内容
     fn paste(&mut self) {
-        if let Some(mut clip) = unsafe { get_internal_gl() }.quad_context.clipboard_get() {
+        if let Some(mut clip) = miniquad::window::clipboard_get() {
             // 单行输入框里丢掉换行，避免粘贴多行文本后显示异常
             if !self.multiline {
                 clip.retain(|c| c != '\r' && c != '\n');
@@ -659,11 +662,9 @@ pub fn request_input(id: impl Into<String>, mut config: InputBox) {
         #[cfg(not(target_os = "windows"))]
         {
             let id2 = id.clone();
-            if let Err(err) = config.show_async(move |res| {
-                match res {
-                    Ok(Some(text)) => *INPUT_TEXT.lock().unwrap() = (Some(id2.clone()), Some(text)),
-                    _ => *INPUT_CANCELLED.lock().unwrap() = Some(id2.clone()),
-                }
+            if let Err(err) = config.show_async(move |res| match res {
+                Ok(Some(text)) => *INPUT_TEXT.lock().unwrap() = (Some(id2.clone()), Some(text)),
+                _ => *INPUT_CANCELLED.lock().unwrap() = Some(id2.clone()),
             }) {
                 warn!(?err, "system input box failed; fall back to builtin dialog");
                 INPUT_DIALOG.with(|it| *it.borrow_mut() = Some(InputDialog::new(id, config)));
@@ -757,14 +758,17 @@ pub fn request_input_inline(id: impl Into<String>, config: InputBox) {
         #[cfg(not(target_os = "windows"))]
         {
             let id2 = id.clone();
-            if let Err(err) = config.show_async(move |res| {
-                match res {
-                    Ok(Some(text)) => *INPUT_TEXT.lock().unwrap() = (Some(id2.clone()), Some(text)),
-                    _ => *INPUT_CANCELLED.lock().unwrap() = Some(id2.clone()),
-                }
+            if let Err(err) = config.show_async(move |res| match res {
+                Ok(Some(text)) => *INPUT_TEXT.lock().unwrap() = (Some(id2.clone()), Some(text)),
+                _ => *INPUT_CANCELLED.lock().unwrap() = Some(id2.clone()),
             }) {
                 warn!(?err, "system input box failed; fall back to inline input");
-                let rect = crate::ui::take_last_clicked_rect().unwrap_or(Rect { x: -0.4, y: -0.08, w: 0.8, h: 0.1 });
+                let rect = crate::ui::take_last_clicked_rect().unwrap_or(Rect {
+                    x: -0.4,
+                    y: -0.08,
+                    w: 0.8,
+                    h: 0.1,
+                });
                 crate::ui::activate_inline_input(id, Some(rect), config.default.to_string(), password);
                 set_ime_enabled(true);
             }
@@ -774,7 +778,12 @@ pub fn request_input_inline(id: impl Into<String>, config: InputBox) {
     #[cfg(not(target_env = "ohos"))]
     {
         // 优先使用最后点击的按钮位置（原位显示），没有则屏幕中间
-        let rect = crate::ui::take_last_clicked_rect().unwrap_or(Rect { x: -0.4, y: -0.08, w: 0.8, h: 0.1 });
+        let rect = crate::ui::take_last_clicked_rect().unwrap_or(Rect {
+            x: -0.4,
+            y: -0.08,
+            w: 0.8,
+            h: 0.1,
+        });
         crate::ui::activate_inline_input(id, Some(rect), config.default.to_string(), password);
         set_ime_enabled(true);
     }
@@ -929,7 +938,13 @@ pub enum ExternalStatus {
     /// 停在谱面预览界面。
     Preview { name: String },
     /// 正在游玩。
-    Playing { name: String, perfect: u32, good: u32, bad: u32, miss: u32 },
+    Playing {
+        name: String,
+        perfect: u32,
+        good: u32,
+        bad: u32,
+        miss: u32,
+    },
 }
 
 pub trait Scene {
@@ -986,7 +1001,7 @@ pub trait RenderTargetChooser {
 }
 impl RenderTargetChooser for Option<RenderTarget> {
     fn choose(&mut self) -> Option<RenderTarget> {
-        *self
+        self.clone()
     }
 }
 impl<F: FnMut() -> Option<RenderTarget>> RenderTargetChooser for F {
@@ -1095,8 +1110,7 @@ impl Main {
 
         // --- Gamepad test entry detection ---
         {
-            let nav_enabled = self.scenes.last().map(|s| s.nav_enabled()).unwrap_or(false)
-                && !DIALOG.with(|it| it.borrow().is_some());
+            let nav_enabled = self.scenes.last().map(|s| s.nav_enabled()).unwrap_or(false) && !DIALOG.with(|it| it.borrow().is_some());
             let f9_pressed = is_key_pressed(KeyCode::F9);
 
             // F9 works in any state, LB+RB only in non-gameplay
@@ -1262,8 +1276,7 @@ impl Main {
                 });
             }
 
-            let nav_enabled = self.scenes.last().map(|s| s.nav_enabled()).unwrap_or(false)
-                || has_dialog;
+            let nav_enabled = self.scenes.last().map(|s| s.nav_enabled()).unwrap_or(false) || has_dialog;
             let targets = crate::ui::get_focus_targets();
             let gamepad_input = crate::gamepad::nav_input_static();
             let nav_state = if nav_enabled {
@@ -1395,7 +1408,9 @@ impl Main {
                     handled_dialog = dialog.handle_gamepad_button('B');
                 }
             });
-            if handled_dialog { return; }
+            if handled_dialog {
+                return;
+            }
             if DIALOG.with(|d| d.borrow().is_some()) {
                 DIALOG.with(|d| *d.borrow_mut() = None);
                 return;
@@ -1406,16 +1421,14 @@ impl Main {
         // HOME/Mode: exit confirmation on main scene
         if input.home_pressed {
             if self.scenes.len() <= 1 && !DIALOG.with(|d| d.borrow().is_some()) {
-                let confirm_exit = crate::ui::Dialog::plain(
-                    "退出 Phira-Firefly",
-                    "确定要退出 Phira-Firefly 吗？",
-                ).buttons(vec!["确定".to_string(), "取消".to_string()])
-                .listener(move |_dlg, pos| {
-                    if pos == 0 {
-                        std::process::exit(0);
-                    }
-                    false
-                });
+                let confirm_exit = crate::ui::Dialog::plain("退出 Phira-Firefly", "确定要退出 Phira-Firefly 吗？")
+                    .buttons(vec!["确定".to_string(), "取消".to_string()])
+                    .listener(move |_dlg, pos| {
+                        if pos == 0 {
+                            std::process::exit(0);
+                        }
+                        false
+                    });
                 confirm_exit.show();
             }
         }
@@ -1429,7 +1442,9 @@ impl Main {
                     handled = dialog.handle_gamepad_button('X');
                 }
             });
-            if handled { return; }
+            if handled {
+                return;
+            }
             if !DIALOG.with(|d| d.borrow().is_some()) {
                 crate::gamepad::push_nav_multilang();
             }
@@ -1443,7 +1458,9 @@ impl Main {
                     handled = dialog.handle_gamepad_button('Y');
                 }
             });
-            if handled { return; }
+            if handled {
+                return;
+            }
         }
     }
 }
@@ -1451,17 +1468,21 @@ impl Main {
 fn draw_background(tex: Texture2D, viewport: (i32, i32, i32, i32)) {
     let asp = viewport.2 as f32 / viewport.3 as f32;
     let top = 1. / asp;
-    draw_texture_ex(
-        tex,
-        -1.,
-        -top,
-        WHITE,
-        DrawTextureParams {
-            dest_size: Some(vec2(2., top * 2.)),
-            ..Default::default()
-        },
-    );
-    draw_rectangle(-1., -top, 2., top * 2., Color::new(0., 0., 0., 0.3));
+    let image = [
+        Vertex::new(-1., -top, 0., 0., 0., WHITE),
+        Vertex::new(1., -top, 0., 1., 0., WHITE),
+        Vertex::new(-1., top, 0., 0., 1., WHITE),
+        Vertex::new(1., top, 0., 1., 1., WHITE),
+    ];
+    crate::ui::submit_ui_geometry(&image, &[0, 2, 3, 0, 1, 3], Some(tex));
+    let shade = Color::new(0., 0., 0., 0.3);
+    let overlay = [
+        Vertex::new(-1., -top, 0., 0., 0., shade),
+        Vertex::new(1., -top, 0., 0., 0., shade),
+        Vertex::new(-1., top, 0., 0., 0., shade),
+        Vertex::new(1., top, 0., 0., 0., shade),
+    ];
+    crate::ui::submit_ui_geometry(&overlay, &[0, 2, 3, 0, 1, 3], None);
 }
 
 pub type LocalSceneTask = LocalTask<Result<NextScene>>;

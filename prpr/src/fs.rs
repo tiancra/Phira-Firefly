@@ -1,6 +1,6 @@
 //! File system abstraction
 
-use crate::{ext::spawn_task, info::ChartInfo};
+use crate::info::ChartInfo;
 use anyhow::{anyhow, bail, Context, Result};
 use async_trait::async_trait;
 use chardetng::EncodingDetector;
@@ -96,12 +96,9 @@ impl FileSystem for ExternalFileSystem {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let mut file = self.0.open(path)?;
-            tokio::task::spawn_blocking(move || {
-                let mut res = Vec::new();
-                file.read_to_end(&mut res)?;
-                Ok(res)
-            })
-            .await?
+            let mut res = Vec::new();
+            file.read_to_end(&mut res)?;
+            Ok(res)
         }
     }
 
@@ -140,16 +137,11 @@ impl ZipFileSystem {
 #[async_trait]
 impl FileSystem for ZipFileSystem {
     async fn load_file(&mut self, path: &str) -> Result<Vec<u8>> {
-        let arc = Arc::clone(&self.0);
-        let path = concat_string!(self.1, path);
-        spawn_task(move || {
-            let mut zip = arc.lock().unwrap();
-            let mut entry = zip.by_name(&path)?;
-            let mut res = Vec::new();
-            entry.read_to_end(&mut res)?;
-            Ok(res)
-        })
-        .await
+        let mut zip = self.0.lock().unwrap();
+        let mut entry = zip.by_name(&concat_string!(self.1, path))?;
+        let mut res = Vec::new();
+        entry.read_to_end(&mut res)?;
+        Ok(res)
     }
 
     async fn exists(&mut self, path: &str) -> Result<bool> {

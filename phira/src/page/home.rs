@@ -25,7 +25,7 @@ use prpr::{
     info::ChartInfo,
     scene::{show_error, NextScene},
     task::Task,
-    ui::{button_hit_large, clip_rounded_rect, ClipType, Dialog, DRectButton, FontArc, PREFER_ALT_UI, RectButton, Scroll, Ui},
+    ui::{button_hit_large, clip_rounded_rect, ClipType, DRectButton, Dialog, FontArc, RectButton, Scroll, Ui, PREFER_ALT_UI},
 };
 use prpr_l10n::LANG_IDENTS;
 use reqwest::StatusCode;
@@ -305,7 +305,7 @@ impl HomePage {
                         let p = (t - self.board_last_time) / BOARD_TRANSIT_TIME;
                         if p > 1. {
                             self.board_tex_last = None;
-                            ui.fill_path(&path, (**cur, r));
+                            ui.fill_path(&path, (cur.clone().into_inner(), r));
                         } else if let Some(last) = &self.board_tex_last {
                             let (cur, last) = if self.board_dir { (last, cur) } else { (cur, last) };
                             let p = 1. - (1. - p).powi(3);
@@ -313,20 +313,20 @@ impl HomePage {
                             clip_rounded_rect(ui, r, rad, |ui| {
                                 let mut nr = r;
                                 nr.h = r.h * (1. - p);
-                                ui.fill_rect(nr, (**last, nr));
+                                ui.fill_rect(nr, (last.clone().into_inner(), nr));
 
                                 nr.h = r.h * p;
                                 nr.y = r.bottom() - nr.h;
-                                ui.fill_rect(nr, (**cur, nr));
+                                ui.fill_rect(nr, (cur.clone().into_inner(), nr));
                             });
                         } else {
-                            ui.fill_path(&path, (**cur, r, ScaleType::CropCenter, semi_white(p)));
+                            ui.fill_path(&path, (cur.clone().into_inner(), r, ScaleType::CropCenter, semi_white(p)));
                         }
                     }
                     ui.fill_path(&path, (semi_black(0.7), (r.x, r.y), Color::default(), (r.x + 0.6, r.y)));
                     ui.text(tl!("play")).pos(r.x + pad, r.y + pad).draw();
                     let r = Rect::new(r.x + 0.02, r.bottom() - 0.18, 0.17, 0.17);
-                    ui.fill_rect(r, (*self.icons.play, r, ScaleType::Fit, semi_white(0.6)));
+                    ui.fill_rect(r, (self.icons.play.clone().into_inner(), r, ScaleType::Fit, semi_white(0.6)));
                 });
                 top + 0.03
             })
@@ -354,10 +354,10 @@ impl HomePage {
         let mat = self.btn_other_3d.now(ui, Rect::new(0., top - 0.4, 0.83, 0.23), t);
         ui.with_gl(mat, |ui| {
             let r = Rect::new(0., top, 0.38, 0.23);
-            text_and_icon(s, ui, r, &mut self.btn_event, tl!("event"), *self.icons.medal);
+            text_and_icon(s, ui, r, &mut self.btn_event, tl!("event"), self.icons.medal.clone().into_inner());
 
             let r = Rect::new(r.right() + 0.02, top, 0.29, 0.23);
-            text_and_icon(s, ui, r, &mut self.btn_respack, tl!("respack"), *self.icons.respack);
+            text_and_icon(s, ui, r, &mut self.btn_respack, tl!("respack"), self.icons.respack.clone().into_inner());
 
             let lf = r.right() + 0.02;
 
@@ -366,7 +366,7 @@ impl HomePage {
                 self.btn_msg.render_shadow(ui, r, t, |ui, path| {
                     ui.fill_path(&path, semi_black(0.4));
                     let r = r.feather(-0.005);
-                    ui.fill_rect(r, (*self.icons.msg, r, ScaleType::Fit));
+                    ui.fill_rect(r, (self.icons.msg.clone().into_inner(), r, ScaleType::Fit));
                     if self.has_new {
                         let pad = 0.006;
                         ui.fill_circle(r.right() - pad, r.y + pad, 0.008, RED);
@@ -377,14 +377,14 @@ impl HomePage {
                 self.btn_replay.render_shadow(ui, r, t, |ui, path| {
                     ui.fill_path(&path, semi_black(0.4));
                     let r = r.feather(-0.005);
-                    ui.fill_rect(r, (*self.icons.play, r, ScaleType::Fit));
+                    ui.fill_rect(r, (self.icons.play.clone().into_inner(), r, ScaleType::Fit));
                 });
 
                 let r = Rect::new(lf, top + 0.16, 0.11, 0.07);
                 self.btn_settings.render_shadow(ui, r, t, |ui, path| {
                     ui.fill_path(&path, semi_black(0.4));
                     let r = r.feather(-0.005);
-                    ui.fill_rect(r, (*self.icons.settings, r, ScaleType::Fit));
+                    ui.fill_rect(r, (self.icons.settings.clone().into_inner(), r, ScaleType::Fit));
                 });
             });
         });
@@ -399,14 +399,32 @@ impl HomePage {
 
         fn draw_soft_text(ui: &mut Ui, text: &str, x: f32, y: f32, anchor: (f32, f32), size: f32, color: Color) -> Rect {
             const OFFS: [(f32, f32); 8] = [
-                (-0.004, 0.), (0.004, 0.), (0., -0.004), (0., 0.004),
-                (-0.003, -0.003), (0.003, -0.003), (-0.003, 0.003), (0.003, 0.003),
+                (-0.004, 0.),
+                (0.004, 0.),
+                (0., -0.004),
+                (0., 0.004),
+                (-0.003, -0.003),
+                (0.003, -0.003),
+                (-0.003, 0.003),
+                (0.003, 0.003),
             ];
             let shadow = Color::new(0., 0., 0., 0.18 * color.a);
             for (dx, dy) in OFFS {
-                ui.text(text).pos(x + dx, y + dy).anchor(anchor.0, anchor.1).no_baseline().size(size).color(shadow).draw();
+                ui.text(text)
+                    .pos(x + dx, y + dy)
+                    .anchor(anchor.0, anchor.1)
+                    .no_baseline()
+                    .size(size)
+                    .color(shadow)
+                    .draw();
             }
-            ui.text(text).pos(x, y).anchor(anchor.0, anchor.1).no_baseline().size(size).color(color).draw()
+            ui.text(text)
+                .pos(x, y)
+                .anchor(anchor.0, anchor.1)
+                .no_baseline()
+                .size(size)
+                .color(color)
+                .draw()
         }
 
         fn fill_vgrad(ui: &mut Ui, r: Rect, max_alpha: f32, rgb: (f32, f32, f32)) {
@@ -415,10 +433,7 @@ impl HomePage {
                 let p0 = i as f32 / N as f32;
                 let p1 = (i + 1) as f32 / N as f32;
                 let a = max_alpha * p1 * p1;
-                ui.fill_rect(
-                    Rect::new(r.x, r.y + r.h * p0, r.w, r.h * (p1 - p0) + 0.0015),
-                    Color::new(rgb.0, rgb.1, rgb.2, a),
-                );
+                ui.fill_rect(Rect::new(r.x, r.y + r.h * p0, r.w, r.h * (p1 - p0) + 0.0015), Color::new(rgb.0, rgb.1, rgb.2, a));
             }
         }
 
@@ -458,10 +473,7 @@ impl HomePage {
         let ic_settings = self.icons.settings.clone();
         let has_new = self.has_new;
 
-        fn nav_card(
-            ui: &mut Ui, r: Rect, t: f32, btn: &mut DRectButton,
-            icon: SafeTexture, title: &str, subtitle: &str, active: bool, dot: bool,
-        ) {
+        fn nav_card(ui: &mut Ui, r: Rect, t: f32, btn: &mut DRectButton, icon: SafeTexture, title: &str, subtitle: &str, active: bool, dot: bool) {
             let bg = if active {
                 Color::new(0.176, 0.216, 0.314, 0.60)
             } else {
@@ -472,7 +484,7 @@ impl HomePage {
                 ui.fill_path(&path, bg);
                 let isz = if active { 0.085 } else { 0.062 };
                 let ir = Rect::new(r.x + 0.045, r.center().y - isz / 2., isz, isz);
-                ui.fill_rect(ir, (*icon, ir, ScaleType::Fit, Color::new(0.97, 0.98, 1.0, 1.)));
+                ui.fill_rect(ir, (icon.clone().into_inner(), ir, ScaleType::Fit, Color::new(0.97, 0.98, 1.0, 1.)));
                 if dot {
                     ui.fill_circle(ir.right() - 0.002, ir.y + 0.006, 0.009, RED);
                 }
@@ -497,7 +509,7 @@ impl HomePage {
         s.render_fader(ui, |ui| {
             ui.fill_path(&board_r.rounded(0.03), Color::new(0.05, 0.06, 0.10, 1.));
             if let Some(tex) = &self.board_tex {
-                ui.fill_path(&board_r.rounded(0.03), (**tex, board_r, ScaleType::CropCenter, Color::new(1., 1., 1., 1.)));
+                ui.fill_path(&board_r.rounded(0.03), (tex.clone().into_inner(), board_r, ScaleType::CropCenter, Color::new(1., 1., 1., 1.)));
             }
             let scrim = Rect::new(board_r.x + 0.03, board_r.bottom() - 0.32, board_r.w - 0.06, 0.32);
             fill_vgrad(ui, scrim, 0.82, (0.02, 0.03, 0.06));
@@ -517,7 +529,14 @@ impl HomePage {
         let credits_r = Rect::new(0.385, board_r.y, 0.55, board_r.h);
         s.render_fader(ui, |ui| {
             ui.fill_path(&credits_r.rounded(0.014), Color::new(0.063, 0.078, 0.125, 0.50));
-            let more = ui.text("更多").pos(credits_r.right() - 0.045, credits_r.y + 0.06).anchor(1., 0.5).no_baseline().size(0.4).color(c_sub).draw();
+            let more = ui
+                .text("更多")
+                .pos(credits_r.right() - 0.045, credits_r.y + 0.06)
+                .anchor(1., 0.5)
+                .no_baseline()
+                .size(0.4)
+                .color(c_sub)
+                .draw();
             self.btn_more.set(ui, more.feather(0.012));
             self.credits_scroll.size((credits_r.w - 0.09, credits_r.h - 0.14));
             ui.scope(|ui| {
@@ -525,7 +544,14 @@ impl HomePage {
                 ui.dy(credits_r.y + 0.11);
                 self.credits_scroll.render(ui, |ui| {
                     ui.text("制作组").pos(0., 0.).no_baseline().size(0.52).color(c_title).draw();
-                    ui.text("小天是个小男娘").pos(0., 0.085).no_baseline().multiline().max_width(credits_r.w - 0.09).size(0.4).color(c_sub).draw();
+                    ui.text("小天是个小男娘")
+                        .pos(0., 0.085)
+                        .no_baseline()
+                        .multiline()
+                        .max_width(credits_r.w - 0.09)
+                        .size(0.4)
+                        .color(c_sub)
+                        .draw();
                     (credits_r.w - 0.09, 0.3)
                 });
             });
@@ -539,10 +565,17 @@ impl HomePage {
             self.btn_user.config.radius = rad;
             let r = Rect::new(cx, cy, 0., 0.).feather(rad);
             self.btn_user.build(ui, t, r, |ui, _| {
-                ui.avatar(cx, cy, r.w / 2., t,
-                    get_data().me.as_ref()
+                ui.avatar(
+                    cx,
+                    cy,
+                    r.w / 2.,
+                    t,
+                    get_data()
+                        .me
+                        .as_ref()
                         .map(|me| UserManager::opt_avatar(me.id, &self.icons.user))
-                        .unwrap_or(Err(self.icons.user.clone())));
+                        .unwrap_or(Err(self.icons.user.clone())),
+                );
             });
             let tx = cx + rad + 0.025;
             let uid;
@@ -556,7 +589,13 @@ impl HomePage {
             }
             let chip = Rect::new(tx, cy + 0.04, 0.09, 0.028);
             ui.fill_path(&chip.rounded(0.007), Color::new(1., 1., 1., 0.16));
-            ui.text(format!("UID {}", uid)).pos(chip.center().x, chip.center().y).anchor(0.5, 0.5).no_baseline().size(0.3).color(c_sub).draw();
+            ui.text(format!("UID {}", uid))
+                .pos(chip.center().x, chip.center().y)
+                .anchor(0.5, 0.5)
+                .no_baseline()
+                .size(0.3)
+                .color(c_sub)
+                .draw();
         });
 
         // bottom link bar
@@ -564,12 +603,12 @@ impl HomePage {
             let y = top - 0.11;
             let ic = 0.045;
             let r = Rect::new(-0.94, y - ic / 2., ic, ic);
-            ui.fill_rect(r, (*self.icons.info, r, ScaleType::Fit, c_sub));
+            ui.fill_rect(r, (self.icons.info.clone().into_inner(), r, ScaleType::Fit, c_sub));
             let txt = draw_soft_text(ui, "关于", -0.94 + ic + 0.02, y, (0., 0.5), 0.55, c_sub);
             self.btn_about.set(ui, Rect::new(-0.94, y - 0.035, txt.right() + 0.94, 0.07));
 
             let r = Rect::new(-0.70, y - ic / 2., ic, ic);
-            ui.fill_rect(r, (*self.icons.msg, r, ScaleType::Fit, c_sub));
+            ui.fill_rect(r, (self.icons.msg.clone().into_inner(), r, ScaleType::Fit, c_sub));
             let txt = draw_soft_text(ui, "反馈", -0.70 + ic + 0.02, y, (0., 0.5), 0.55, c_sub);
             self.btn_feedback.set(ui, Rect::new(-0.70, y - 0.035, txt.right() + 0.70, 0.07));
 
@@ -587,7 +626,6 @@ impl HomePage {
         self.sf.render(ui, t);
         Ok(())
     }
-
 }
 
 impl Page for HomePage {
@@ -885,7 +923,7 @@ impl Page for HomePage {
                 let p = self.char_appear_p.now(t);
                 let (ox, oy, ow, oh) = self.character.illu_adjust;
                 let r = Rect::new(r.x + ox, r.y + (1. - p) * 0.05 + oy, r.w + ow, r.h + oh);
-                ui.fill_rect(ui.screen_rect(), (**illu, r, ScaleType::CropCenter, semi_white(p)));
+                ui.fill_rect(ui.screen_rect(), (illu.clone().into_inner(), r, ScaleType::CropCenter, semi_white(p)));
             }
             self.char_btn.set(ui, r);
 
@@ -1040,8 +1078,6 @@ impl Page for HomePage {
 
         Ok(())
     }
-
-
 
     fn next_page(&mut self) -> NextPage {
         self.next_page.take().unwrap_or_default()

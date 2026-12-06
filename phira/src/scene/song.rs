@@ -151,11 +151,7 @@ fn contain_rect(tex: &Texture2D, r: Rect) -> Rect {
         return r;
     }
     let ratio = tw / th;
-    let (w, h) = if r.w / r.h > ratio {
-        (r.h * ratio, r.h)
-    } else {
-        (r.w, r.w / ratio)
-    };
+    let (w, h) = if r.w / r.h > ratio { (r.h * ratio, r.h) } else { (r.w, r.w / ratio) };
     Rect::new(r.x + (r.w - w) / 2., r.y + (r.h - h) / 2., w, h)
 }
 
@@ -481,6 +477,32 @@ impl SongScene {
         self.from_web = true;
     }
 
+    fn render_agent_overlay(&mut self, ui: &mut Ui) -> Result<()> {
+        let current_page = format!("谱面预览：{}", self.info.name);
+        let page_text = ui.take_captured_text();
+        ui.set_text_capture(false, 1.);
+        let agent_save = {
+            let data = crate::get_data_mut();
+            let mut private_context = if crate::agent::with_shared_agent(|agent, _| agent.open) {
+                crate::agent::private_context(data)
+            } else {
+                serde_json::Value::Null
+            };
+            if crate::agent::with_shared_agent(|agent, _| agent.open) {
+                private_context["page_content"] = crate::agent::page_snapshot(&current_page, page_text, prpr::ui::get_focus_targets(), ui.top, 1.);
+            }
+            ui.discard_touch(crate::agent::SIMULATED_TOUCH_ID);
+            crate::agent::with_shared_agent(|agent, _| {
+                agent.render(ui, &mut data.agent, &mut data.config, &current_page, &private_context, &mut data.charts)
+            });
+            crate::agent::with_shared_agent(|agent, _| agent.take_needs_save())
+        };
+        if agent_save {
+            crate::save_data()?;
+        }
+        Ok(())
+    }
+
     /// 游玩结束后按播放列表接续下一首（替换当前预览场景）。
     fn advance_to_queued_chart(&mut self) {
         if self.next_scene.is_some() {
@@ -498,7 +520,14 @@ impl SongScene {
     }
 
     /// Same as [`SongScene::new`], but fetch the chart from the XC-SIM server.
-    pub fn new_xcsim(mut chart: ChartItem, local_path: Option<String>, icons: Arc<Icons>, rank_icons: [SafeTexture; 8], mods: Mods, xcsim: bool) -> Self {
+    pub fn new_xcsim(
+        mut chart: ChartItem,
+        local_path: Option<String>,
+        icons: Arc<Icons>,
+        rank_icons: [SafeTexture; 8],
+        mods: Mods,
+        xcsim: bool,
+    ) -> Self {
         if let Some(path) = &local_path {
             // XC-SIM 谱面在 `xcsim/` 目录下，官方谱面在 `download/` 目录下。
             if let Some(id) = path
@@ -600,7 +629,9 @@ impl SongScene {
                         )
                     } else {
                         let chart = if xcsim {
-                            crate::client::xcsim::get_chart(id.unwrap()).await?.ok_or_else(|| Error::msg("chart not found"))?
+                            crate::client::xcsim::get_chart(id.unwrap())
+                                .await?
+                                .ok_or_else(|| Error::msg("chart not found"))?
                         } else {
                             Ptr::<Chart>::new(id.unwrap()).fetch().await?
                         };
@@ -1244,9 +1275,22 @@ impl SongScene {
                 #[cfg(not(feature = "video"))]
                 {
                     warn!("this build does not support unlock video.");
-                    LoadingScene::new(mode, info, config, fs, player, upload_fn, update_fn, save_fn, xcsim, record_save_fn, replay_handoff, Some(preload))
-                        .await
-                        .map(|it| NextScene::Overlay(Box::new(it)))
+                    LoadingScene::new(
+                        mode,
+                        info,
+                        config,
+                        fs,
+                        player,
+                        upload_fn,
+                        update_fn,
+                        save_fn,
+                        xcsim,
+                        record_save_fn,
+                        replay_handoff,
+                        Some(preload),
+                    )
+                    .await
+                    .map(|it| NextScene::Overlay(Box::new(it)))
                 }
                 #[cfg(feature = "video")]
                 {
@@ -1392,7 +1436,8 @@ impl SongScene {
                     .draw();
             });
         } else {
-            self.ldb_type_btn.render_text(ui, Rect::new(width - 0.24, 0.01, 0.23, 0.08), rt, ldb_type_label, 0.6, true);
+            self.ldb_type_btn
+                .render_text(ui, Rect::new(width - 0.24, 0.01, 0.23, 0.08), rt, ldb_type_label, 0.6, true);
         }
         render_ldb(
             ui,
@@ -1616,8 +1661,18 @@ impl SongScene {
                     ui.dy(dy);
                 }};
             }
-            let mods_title = if xchs { format!("\u{2665} {}", tl!("mods")) } else { tl!("mods").into_owned() };
-            dy!(ui.text(mods_title).size(0.9).color(if xchs { cream } else { WHITE }).draw_using(&BOLD_FONT).h + 0.02);
+            let mods_title = if xchs {
+                format!("\u{2665} {}", tl!("mods"))
+            } else {
+                tl!("mods").into_owned()
+            };
+            dy!(ui
+                .text(mods_title)
+                .size(0.9)
+                .color(if xchs { cream } else { WHITE })
+                .draw_using(&BOLD_FONT)
+                .h
+                + 0.02);
             let rh = ITEM_HEIGHT * 3. / 5.;
             let rr = Rect::new(width - 0.24, (ITEM_HEIGHT - rh) / 2., 0.2, rh);
             let mut index = 0;
@@ -1670,7 +1725,18 @@ impl SongScene {
                 let oh = rr.h;
                 btn.build(ui, rt, rr, |ui, path| {
                     let ct = rr.center();
-                    ui.fill_path(&path, if on { if xchs { accent } else { WHITE } } else { ui.background() });
+                    ui.fill_path(
+                        &path,
+                        if on {
+                            if xchs {
+                                accent
+                            } else {
+                                WHITE
+                            }
+                        } else {
+                            ui.background()
+                        },
+                    );
                     ui.text(if on { ttl!("switch-on") } else { ttl!("switch-off") })
                         .pos(ct.x, ct.y)
                         .anchor(0.5, 0.5)
@@ -1720,7 +1786,7 @@ impl SongScene {
         let panel_c = Color::new(0.10, 0.07, 0.12, 0.62);
         let border_c = Color::new(1.0, 0.776, 0.847, 0.45);
 
-        ui.fill_rect(ui.screen_rect(), (*self.illu.texture.1, ui.screen_rect()));
+        ui.fill_rect(ui.screen_rect(), (self.illu.texture.1.clone().into_inner(), ui.screen_rect()));
         ui.fill_rect(ui.screen_rect(), semi_black(0.62));
 
         // ---------------- 上栏 ----------------
@@ -1780,7 +1846,7 @@ impl SongScene {
         // 图标保持正方形，否则 ScaleType::Fit 会把星形压扁
         let fs = fav_r.h.min(fav_r.w) * 0.78;
         let fr = Rect::new(fav_r.center().x - fs / 2., fav_r.center().y - fs / 2., fs, fs);
-        ui.fill_rect(fr, (**fav_icon, fr, ScaleType::Fit));
+        ui.fill_rect(fr, (fav_icon.clone().into_inner(), fr, ScaleType::Fit));
 
         let info_r = Rect::new(0.73, bar_y + 0.02, 0.11, bar_h - 0.04);
         self.info_btn.set(ui, info_r);
@@ -1827,7 +1893,7 @@ impl SongScene {
             // ---------------- 左栏：插图卡 + 歌曲信息 ----------------
             let card = Rect::new(-0.95, content_y + 0.02, 0.90, 0.40);
             let crad = 0.022_f32;
-            ui.fill_path(&card.rounded(crad), (*self.illu.texture.1, card, ScaleType::CropCenter));
+            ui.fill_path(&card.rounded(crad), (self.illu.texture.1.clone().into_inner(), card, ScaleType::CropCenter));
             for i in 0..10 {
                 let f0 = i as f32 / 10.;
                 let f1 = (i + 1) as f32 / 10.;
@@ -1914,7 +1980,10 @@ impl SongScene {
                 .size(1.1)
                 .color(WHITE)
                 .draw();
-            let score_t = self.record.as_ref().map_or_else(|| tl!("ldb-no-rank").into_owned(), |it| format!("{:07}", it.score));
+            let score_t = self
+                .record
+                .as_ref()
+                .map_or_else(|| tl!("ldb-no-rank").into_owned(), |it| format!("{:07}", it.score));
             ui.text(score_t)
                 .pos(p_r.right() + 0.04, p_r.center().y)
                 .anchor(0., 0.5)
@@ -1925,7 +1994,7 @@ impl SongScene {
 
             let g_r = Rect::new(rcx, p_r.bottom() + 0.035, 0.11, 0.11);
             let g_draw = contain_rect(&self.rank_icons[grade], g_r);
-            ui.fill_rect(g_draw, (*self.rank_icons[grade], g_draw, ScaleType::Fit));
+            ui.fill_rect(g_draw, (self.rank_icons[grade].clone().into_inner(), g_draw, ScaleType::Fit));
             if self.record.is_some() {
                 ui.text(format!("{:.2}%", accuracy * 100.))
                     .pos(g_r.right() + 0.04, g_r.center().y)
@@ -1973,7 +2042,7 @@ impl SongScene {
             let isz = pb_h * 0.58;
             let sir = Rect::new(set_r.center().x - isz / 2., set_r.center().y - isz / 2., isz, isz);
             let set_c = if self.local_path.is_some() { WHITE } else { semi_white(0.4) };
-            ui.fill_rect(sir, (*self.icons.edit, sir, ScaleType::Fit, set_c));
+            ui.fill_rect(sir, (self.icons.edit.clone().into_inner(), sir, ScaleType::Fit, set_c));
             self.edit_btn.set(ui, set_r);
 
             if self.info.id.is_some() && !self.xcsim {
@@ -2045,10 +2114,7 @@ impl SongScene {
                     ui.dx(lf);
                     ui.dy(-ui.top);
                     let r = Rect::new(-0.2, 0., 0.2 + w, ui.top * 2.);
-                    ui.fill_rect(
-                        r,
-                        (Color::new(0.165, 0.110, 0.180, p), (r.x, r.y), Color::new(0.10, 0.06, 0.12, p), (r.right(), r.y)),
-                    );
+                    ui.fill_rect(r, (Color::new(0.165, 0.110, 0.180, p), (r.x, r.y), Color::new(0.10, 0.06, 0.12, p), (r.right(), r.y)));
                     ui.fill_rect(Rect::new(-0.2, 0., 0.006, ui.top * 2.), Color::new(1.0, 0.58, 0.706, 0.45 * p));
 
                     match self.side_content {
@@ -2121,7 +2187,7 @@ impl SongScene {
             let mut r = ui.screen_rect();
             r.y += r.h * (1. - p);
             rect_shadow(r, 0.01, 0.5);
-            ui.fill_rect(r, (**self.background.lock().unwrap().as_ref().unwrap(), r));
+            ui.fill_rect(r, (self.background.lock().unwrap().as_ref().unwrap().clone().into_inner(), r));
             ui.fill_rect(r, semi_black(0.3));
         }
 
@@ -2380,7 +2446,9 @@ impl Scene for SongScene {
     }
 
     fn external_status(&self) -> Option<prpr::scene::ExternalStatus> {
-        Some(prpr::scene::ExternalStatus::Preview { name: self.info.name.clone() })
+        Some(prpr::scene::ExternalStatus::Preview {
+            name: self.info.name.clone(),
+        })
     }
 
     fn enter(&mut self, tm: &mut TimeManager, _target: Option<RenderTarget>) -> Result<()> {
@@ -2398,6 +2466,13 @@ impl Scene for SongScene {
     }
 
     fn touch(&mut self, tm: &mut TimeManager, touch: &Touch) -> Result<bool> {
+        if touch.id != crate::agent::SIMULATED_TOUCH_ID {
+            match crate::agent::with_shared_agent(|agent, _| agent.handle_touch(touch, tm.real_time() as f32)) {
+                crate::agent::AgentTouchDisposition::KeepForAgent => return Ok(false),
+                crate::agent::AgentTouchDisposition::Consume => return Ok(true),
+                crate::agent::AgentTouchDisposition::PassToPage => {}
+            }
+        }
         let t = tm.now() as f32;
         if self.scene_task.is_some()
             || self.save_task.is_some()
@@ -2610,6 +2685,14 @@ impl Scene for SongScene {
     }
 
     fn update(&mut self, tm: &mut TimeManager) -> Result<()> {
+        let page = crate::agent::with_shared_agent(|agent, runner| {
+            agent.update(tm.real_time() as f32);
+            runner.update(agent, tm);
+            agent.take_navigation()
+        });
+        if let Some(page) = page {
+            crate::agent::with_shared_agent(|agent, _| agent.complete_navigation(&page, Err("此谱面预览界面暂不支持直接跳转游戏页面。".into())));
+        }
         let t = tm.now() as f32;
         #[cfg(feature = "testing")]
         // 更新局域网联机面板（同步服务器列表）
@@ -2618,13 +2701,10 @@ impl Scene for SongScene {
                 panel.update(t)?;
                 // 检测房主开始游戏（lan_launched 防止重复触发）
                 let started = !self.lan_launched
-                    && self
-                        .lan_manager
-                        .as_ref()
-                        .is_some_and(|m| {
-                            let mgr = m.lock().unwrap();
-                            mgr.is_started()
-                        });
+                    && self.lan_manager.as_ref().is_some_and(|m| {
+                        let mgr = m.lock().unwrap();
+                        mgr.is_started()
+                    });
                 if started {
                     self.lan_game = true;
                     self.lan_launched = true;
@@ -2679,10 +2759,7 @@ impl Scene for SongScene {
         #[cfg(feature = "testing")]
         // 房主：即使处于加载/等待界面也持续监听，所有成员 + 自己就绪后才广播开始并进入
         if self.lan_host_waiting {
-            let members_ready = self
-                .lan_manager
-                .as_ref()
-                .is_some_and(|m| m.lock().unwrap().host_all_ready());
+            let members_ready = self.lan_manager.as_ref().is_some_and(|m| m.lock().unwrap().host_all_ready());
             if members_ready && self.lan_host_ready {
                 self.lan_host_waiting = false;
                 if let Some(mgr) = &self.lan_manager {
@@ -2860,10 +2937,7 @@ impl Scene for SongScene {
                     Ok(tuple) => {
                         self.lan_loaded_tuple = Some(tuple);
                         // 房主开启“等待其他玩家”时，成员需点“准备”；否则自动就绪
-                        let waiting = self
-                            .lan_manager
-                            .as_ref()
-                            .is_some_and(|m| m.lock().unwrap().is_waiting());
+                        let waiting = self.lan_manager.as_ref().is_some_and(|m| m.lock().unwrap().is_waiting());
                         self.lan_ready = !waiting;
                         if !waiting {
                             if let Some(mgr) = &self.lan_manager {
@@ -2880,10 +2954,7 @@ impl Scene for SongScene {
         #[cfg(feature = "testing")]
         // 成员端：已准备且收到开始游玩信号后进入
         if self.lan_loaded_tuple.is_some() && self.lan_ready {
-            let start = self
-                .lan_manager
-                .as_ref()
-                .is_some_and(|m| m.lock().unwrap().member_start_playing());
+            let start = self.lan_manager.as_ref().is_some_and(|m| m.lock().unwrap().member_start_playing());
             if start {
                 if let Some(tuple) = self.lan_loaded_tuple.take() {
                     self.load_tuple(tuple)?;
@@ -3025,14 +3096,8 @@ impl Scene for SongScene {
                     }
                     let pname = get_data().me.as_ref().map(|it| it.name.clone()).unwrap_or_else(|| "Guest".to_string());
                     let prks = get_data().me.as_ref().map(|it| it.rks).unwrap_or(0.0);
-                    self.next_scene = Some(NextScene::Overlay(Box::new(RenderSettingsScene::new(
-                        chart_dir,
-                        info,
-                        &get_data().config,
-                        pname,
-                        prks,
-                        None,
-                    ))));
+                    self.next_scene =
+                        Some(NextScene::Overlay(Box::new(RenderSettingsScene::new(chart_dir, info, &get_data().config, pname, prks, None))));
                 }
                 #[cfg(feature = "testing")]
                 "lan-multiplayer" => {
@@ -3574,8 +3639,10 @@ impl Scene for SongScene {
     }
 
     fn render(&mut self, tm: &mut TimeManager, ui: &mut Ui) -> Result<()> {
+        ui.set_text_capture(crate::agent::with_shared_agent(|agent, _| agent.open), 1.);
         if prpr::ui::PREFER_ALT_UI.load(Ordering::Relaxed) {
-            return self.render_a1(tm, ui);
+            self.render_a1(tm, ui)?;
+            return self.render_agent_overlay(ui);
         }
         set_camera(&ui.camera());
         let t = tm.now() as f32;
@@ -3587,13 +3654,13 @@ impl Scene for SongScene {
         let cream = Color::new(0.984, 0.973, 0.886, 1.);
         let muted = Color::new(1.0, 0.776, 0.847, 0.62);
         let panel_border = Color::new(1.0, 0.776, 0.847, 0.45);
-        ui.fill_rect(ui.screen_rect(), (*self.illu.texture.1, ui.screen_rect()));
+        ui.fill_rect(ui.screen_rect(), (self.illu.texture.1.clone().into_inner(), ui.screen_rect()));
         ui.fill_rect(ui.screen_rect(), if xchs { Color::new(0.10, 0.06, 0.12, 0.72) } else { semi_black(0.55) });
 
         let r = ui.back_rect();
         self.back_btn.set(ui, r);
         if !xchs {
-            ui.fill_rect(r, (*self.icons.back, r, ScaleType::Fit));
+            ui.fill_rect(r, (self.icons.back.clone().into_inner(), r, ScaleType::Fit));
         }
 
         let alpha = fade_in_time().map_or(1., |tt| ((t - self.fade_start) / tt).clamp(-1., 0.) + 1.);
@@ -3670,7 +3737,7 @@ impl Scene for SongScene {
                 ui.fill_path(&bp.rounded(0.028), Color::new(0.145, 0.098, 0.157, 0.98));
                 ui.stroke_path(&bp.rounded(0.028), 0.0035, panel_border);
             }
-            ui.fill_rect(r_draw, (*self.rank_icons[icon], r_draw, ScaleType::Fit));
+            ui.fill_rect(r_draw, (self.rank_icons[icon].clone().into_inner(), r_draw, ScaleType::Fit));
             let score = self.record.as_ref().map(|it| it.score).unwrap_or_default();
             let accuracy = self.record.as_ref().map(|it| it.accuracy).unwrap_or_default();
             // XC-SIM 分数固定显示 8 位，官方/本地谱面显示 7 位。
@@ -3692,7 +3759,7 @@ impl Scene for SongScene {
             if self.info.id.is_some() && !self.xcsim {
                 let h = 0.09;
                 let mut r = Rect::new(r.x, r.y - h, h, h);
-                ui.fill_rect(r, (*self.icons.ldb, r, ScaleType::Fit));
+                ui.fill_rect(r, (self.icons.ldb.clone().into_inner(), r, ScaleType::Fit));
                 if let Some((rank, _)) = &self.ldb {
                     let rank_text = if let Some(rank) = rank {
                         format!("#{rank}")
@@ -3751,9 +3818,9 @@ impl Scene for SongScene {
                     r,
                     (
                         if self.local_path.is_some() {
-                            *self.icons.play
+                            self.icons.play.clone().into_inner()
                         } else {
-                            *self.icons.download
+                            self.icons.download.clone().into_inner()
                         },
                         r,
                         ScaleType::Fit,
@@ -3776,7 +3843,7 @@ impl Scene for SongScene {
                     }
                 };
                 pill(ui, r);
-                ui.fill_rect(r, (*self.icons.menu, r, ScaleType::Fit, if self.menu_options.is_empty() { cc } else { WHITE }));
+                ui.fill_rect(r, (self.icons.menu.clone().into_inner(), r, ScaleType::Fit, if self.menu_options.is_empty() { cc } else { WHITE }));
                 self.menu_btn.set(ui, r);
                 if self.need_show_menu {
                     self.need_show_menu = false;
@@ -3788,7 +3855,7 @@ impl Scene for SongScene {
                 }
                 ui.dx(-r.w - 0.03);
                 pill(ui, r);
-                ui.fill_rect(r, (*self.icons.info, r, ScaleType::Fit));
+                ui.fill_rect(r, (self.icons.info.clone().into_inner(), r, ScaleType::Fit));
                 self.info_btn.set(ui, r);
                 ui.dx(-r.w - 0.03);
 
@@ -3805,7 +3872,7 @@ impl Scene for SongScene {
                     };
                     let fav_icon = if is_fav { &self.icons.star } else { &self.icons.star_outline };
                     pill(ui, r);
-                    ui.fill_rect(r, (**fav_icon, r, ScaleType::Fit));
+                    ui.fill_rect(r, (fav_icon.clone().into_inner(), r, ScaleType::Fit));
                     self.fav_btn.set(ui, r);
                     if self.need_show_fav_menu {
                         self.need_show_fav_menu = false;
@@ -3818,12 +3885,12 @@ impl Scene for SongScene {
                     ui.dx(-r.w - 0.03);
 
                     pill(ui, r);
-                    ui.fill_rect(r, (*self.icons.edit, r, ScaleType::Fit, if self.local_path.is_some() { WHITE } else { cc }));
+                    ui.fill_rect(r, (self.icons.edit.clone().into_inner(), r, ScaleType::Fit, if self.local_path.is_some() { WHITE } else { cc }));
                     self.edit_btn.set(ui, r);
                     ui.dx(-r.w - 0.03);
                 }
                 pill(ui, r);
-                ui.fill_rect(r, (*self.icons.r#mod, r, ScaleType::Fit, if self.local_path.is_some() { WHITE } else { cc }));
+                ui.fill_rect(r, (self.icons.r#mod.clone().into_inner(), r, ScaleType::Fit, if self.local_path.is_some() { WHITE } else { cc }));
                 self.mod_btn.set(ui, r);
             });
 
@@ -3845,10 +3912,7 @@ impl Scene for SongScene {
                     let r = Rect::new(-0.2, 0., 0.2 + w, ui.top * 2.);
                     if xchs {
                         // XCHS：李子色侧栏 + 粉色左边缘
-                        ui.fill_rect(
-                            r,
-                            (Color::new(0.165, 0.110, 0.180, p), (r.x, r.y), Color::new(0.10, 0.06, 0.12, p), (r.right(), r.y)),
-                        );
+                        ui.fill_rect(r, (Color::new(0.165, 0.110, 0.180, p), (r.x, r.y), Color::new(0.10, 0.06, 0.12, p), (r.right(), r.y)));
                         ui.fill_rect(Rect::new(-0.2, 0., 0.006, ui.top * 2.), Color::new(1.0, 0.58, 0.706, 0.45 * p));
                     } else {
                         ui.fill_rect(r, (Color::default(), (r.x, r.y), Color::new(0., 0., 0., p * 0.7), (r.right(), r.y)));
@@ -3926,7 +3990,7 @@ impl Scene for SongScene {
             let mut r = ui.screen_rect();
             r.y += r.h * (1. - p);
             rect_shadow(r, 0.01, 0.5);
-            ui.fill_rect(r, (**self.background.lock().unwrap().as_ref().unwrap(), r));
+            ui.fill_rect(r, (self.background.lock().unwrap().as_ref().unwrap().clone().into_inner(), r));
             ui.fill_rect(r, semi_black(0.3));
         }
 
@@ -3940,7 +4004,7 @@ impl Scene for SongScene {
             }
         }
 
-        Ok(())
+        self.render_agent_overlay(ui)
     }
 
     fn next_scene(&mut self, tm: &mut TimeManager) -> NextScene {

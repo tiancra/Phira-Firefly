@@ -9,7 +9,7 @@ use prpr::{
     config::{Config, Mods},
     info::ChartInfo,
     scene::SimpleRecord,
-    ui::{PREFER_REDUCED_MOTION, PREFER_ALT_UI},
+    ui::{PREFER_ALT_UI, PREFER_REDUCED_MOTION},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -118,7 +118,7 @@ pub struct Data {
     pub respack_id: usize,
     #[serde(default)]
     pub applied_theme: Option<String>,
-    
+
     pub read_tos_and_policy: bool,
     pub terms_modified: Option<String>,
     pub ignored_version: Option<semver::Version>,
@@ -128,13 +128,14 @@ pub struct Data {
     #[serde(default = "default_anys_gateway")]
     pub anys_gateway: String,
 
-    
     #[serde(default)]
     pub onboarding_done: bool,
 
     pub prefer_reduced_motion: bool,
 
-    
+    #[serde(default)]
+    pub agent: crate::agent::AgentConfig,
+
     #[serde(default)]
     pub ui_layout: usize,
 
@@ -143,8 +144,6 @@ pub struct Data {
     #[serde(default)]
     collection_uuids: Vec<Uuid>,
 
-    
-    
     #[serde(default)]
     pub import_scan_retry: HashMap<String, u8>,
 
@@ -222,7 +221,7 @@ impl Data {
                 warn!("skip startup import scan after retry limit reached: {filename}");
                 continue;
             }
-            
+
             bump_retry(&mut self.import_scan_retry, &filename);
             persist_retry_state(self);
             let Ok(mut fs) = prpr::fs::fs_from_file(&path) else {
@@ -262,7 +261,7 @@ impl Data {
                 warn!("skip startup import scan after retry limit reached: {filename}");
                 continue;
             }
-            
+
             bump_retry(&mut self.import_scan_retry, &filename);
             persist_retry_state(self);
             let Ok(mut fs) = prpr::fs::fs_from_file(&path) else {
@@ -299,7 +298,6 @@ impl Data {
         self.respack_id = self.respack_id.min(self.respacks.len());
         if let Some(res_pack_path) = &mut self.config.res_pack_path {
             if res_pack_path.starts_with('/') {
-                
                 *res_pack_path = "chart.zip".to_owned();
             }
         }

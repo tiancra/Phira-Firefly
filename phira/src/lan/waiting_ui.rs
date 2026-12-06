@@ -88,7 +88,8 @@ impl WaitingPanel {
 
         // 绘制等待文本
         let wait_text = "正在等待其他玩家";
-        let wait_text_rect = ui.text(wait_text)
+        let wait_text_rect = ui
+            .text(wait_text)
             .pos(screen_rect.center().x, screen_rect.center().y - 0.1)
             .anchor(0.5, 0.5)
             .size(1.0)
@@ -98,13 +99,13 @@ impl WaitingPanel {
         // 绘制旋转的圆圈
         let circle_radius = 0.05;
         let circle_center = wait_text_rect.center();
-        
+
         // 绘制多个点形成旋转效果
         for i in 0..8 {
             let angle = self.rotation + (i as f32 * std::f32::consts::PI / 4.0);
             let x = circle_center.x + angle.cos() * circle_radius;
             let y = circle_center.y + angle.sin() * circle_radius;
-            
+
             let point_size = 0.01;
             let point_rect = Rect::new(x - point_size, y - point_size, point_size * 2.0, point_size * 2.0);
             ui.fill_rect(point_rect, WHITE);
@@ -234,16 +235,16 @@ impl AudioDevicePanel {
         let mut y = 0.05;
         for (i, device) in self.devices.iter().enumerate() {
             let item_rect = Rect::new(0.02, y, list_rect.w - 0.04, 0.08);
-            
+
             // 绘制复选框
             let checkbox_rect = Rect::new(item_rect.x, item_rect.center().y - 0.02, 0.04, 0.04);
             ui.fill_rect(checkbox_rect, semi_black(0.4));
-            
+
             if self.selected_devices[i] {
                 // 绘制选中标记
                 ui.fill_rect(Rect::new(checkbox_rect.x + 0.01, checkbox_rect.y + 0.01, 0.02, 0.02), WHITE);
             }
-            
+
             // 绘制设备名称
             ui.text(device)
                 .pos(checkbox_rect.right() + 0.02, item_rect.center().y)
@@ -251,7 +252,7 @@ impl AudioDevicePanel {
                 .size(0.5)
                 .color(WHITE)
                 .draw();
-            
+
             y += item_rect.h + 0.02;
         }
 
@@ -274,12 +275,13 @@ impl AudioDevicePanel {
         let screen_rect = Rect::new(0.0, 0.0, 1.0, 1.0);
 
         // 检查设备列表项
-        let list_rect = Rect::new(0.1 * screen_rect.w, 0.15 * screen_rect.h, (screen_rect.w - 0.2) * screen_rect.w, (screen_rect.h - 0.35) * screen_rect.h);
+        let list_rect =
+            Rect::new(0.1 * screen_rect.w, 0.15 * screen_rect.h, (screen_rect.w - 0.2) * screen_rect.w, (screen_rect.h - 0.35) * screen_rect.h);
         if list_rect.contains(touch.position) {
             let relative_y = touch.position.y - list_rect.y;
             let item_height = 0.08 * screen_rect.h;
             let item_index = (relative_y / item_height) as usize;
-            
+
             if item_index < self.devices.len() {
                 self.selected_devices[item_index] = !self.selected_devices[item_index];
             }

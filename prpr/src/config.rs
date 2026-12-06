@@ -18,15 +18,14 @@ pub enum DynamicBackgroundMode {
 
 /// Rendering backend selection.
 ///
-/// - `Auto`: prefer wgpu (Vulkan/Metal/DX12), fall back to OpenGL ES.
-/// - `Wgpu`: force the wgpu backend (Vulkan on Android/Windows).
-/// - `OpenGl`: force the legacy macroquad/OpenGL ES backend.
+/// Selects the native Miniquad renderer.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum RenderBackend {
+    #[serde(alias = "wgpu", alias = "ash")]
+    Vulkan,
+    /// The renderer used by the game today.
     #[default]
-    Auto,
-    Wgpu,
     OpenGl,
 }
 
@@ -146,6 +145,11 @@ pub struct Config {
     /// Whether to automatically record a replay file for each play.
     pub auto_record: bool,
 
+    /// Whether to mirror player info and gameplay stats to a fullscreen window
+    /// on a secondary monitor. Windows only.
+    #[serde(default)]
+    pub secondary_display: bool,
+
     /// Whether to show the console window at startup. Windows only.
     #[serde(default)]
     pub debug_console: bool,
@@ -215,6 +219,8 @@ impl Default for Config {
             xcsim_server: String::new(),
 
             auto_record: true,
+
+            secondary_display: false,
 
             debug_console: false,
             log_overlay: false,

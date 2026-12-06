@@ -4,7 +4,10 @@ use super::{draw_background, game::SimpleRecord, loading::UploadFn, NextScene, S
 use crate::{
     config::{Config, Mods},
     core::{BOLD_FONT, PGR_FONT},
-    ext::{create_audio_manger, draw_parallelogram, draw_parallelogram_ex, draw_text_aligned, rect_shadow, semi_black, semi_white, RectExt, SafeTexture, ScaleType, PARALLELOGRAM_SLOPE},
+    ext::{
+        create_audio_manger, draw_parallelogram, draw_parallelogram_ex, draw_text_aligned, draw_texture_ex, rect_shadow, semi_black, semi_white,
+        RectExt, SafeTexture, ScaleType, PARALLELOGRAM_SLOPE,
+    },
     info::ChartInfo,
     judge::{icon_index, icon_index_xcsim, Judge, PlayResult},
     scene::show_message,
@@ -187,11 +190,7 @@ fn contain_rect(tex: &Texture2D, r: Rect) -> Rect {
         return r;
     }
     let ratio = tw / th;
-    let (w, h) = if r.w / r.h > ratio {
-        (r.h * ratio, r.h)
-    } else {
-        (r.w, r.w / ratio)
-    };
+    let (w, h) = if r.w / r.h > ratio { (r.h * ratio, r.h) } else { (r.w, r.w / ratio) };
     Rect::new(r.x + (r.w - w) / 2., r.y + (r.h - h) / 2., w, h)
 }
 
@@ -207,10 +206,10 @@ impl EndingScene {
         let asp = -cam.zoom.y;
         let top = 1. / asp;
         let t = tm.now() as f32;
-        cam.render_target = self.target;
+        cam.render_target = self.target.clone();
         let sr = ui.screen_rect();
         set_camera(&cam);
-        draw_background(*self.background, ui.viewport);
+        draw_background(self.background.clone().into_inner(), ui.viewport);
 
         let xcsim = self.result.xcsim;
         let score = self.result.score;
@@ -267,7 +266,7 @@ impl EndingScene {
 
         // ---- 曲绘 + 底部渐变 + 曲名/难度 ----
         ui.with_gl(Mat4::from_translation(vec3((1. - ran(t, 0.1, 1.3)).powi(3) * 2., 0., 0.)), |ui| {
-            draw_illustration(*self.illustration, -0.38, 0., 1., 1.2, WHITE);
+            draw_illustration(self.illustration.clone().into_inner(), -0.38, 0., 1., 1.2, WHITE);
             let ratio = 0.2;
             draw_parallelogram_ex(
                 Rect::new(r.x, r.y + r.h * (1. - ratio), r.w - r.h * (1. - ratio) * slope, r.h * ratio),
@@ -309,7 +308,7 @@ impl EndingScene {
                 (s, s)
             };
             draw_texture_ex(
-                **g_icon,
+                g_icon.clone().into_inner(),
                 ct.0 - dw / 2.,
                 ct.1 - dh / 2.,
                 Color::new(1., 1., 1., ps),
@@ -341,8 +340,24 @@ impl EndingScene {
                 let r5 = draw_text_aligned(ui, name, s2.x + s2.w * ratio, s2.bottom() - dy1, (0.5, 1.), sm, WHITE);
                 // Firefly 特性：详情模式下（非 XC-SIM）显示每个判定区的 Early/Late 细分
                 if detail_mode && !xcsim && id < 3 {
-                    let r = draw_text_aligned(ui, &format!("-{}", early_kind[id]), r5.center().x - 0.008, r5.y - dy2, (1., 1.), sm, Color::new(0.63, 0.83, 0.98, 1.));
-                    draw_text_aligned(ui, &format!("+{}", late_kind[id]), r.right() + 0.016, r5.y - dy2, (0., 1.), sm, Color::new(1., 0.67, 0.57, 1.));
+                    let r = draw_text_aligned(
+                        ui,
+                        &format!("-{}", early_kind[id]),
+                        r5.center().x - 0.008,
+                        r5.y - dy2,
+                        (1., 1.),
+                        sm,
+                        Color::new(0.63, 0.83, 0.98, 1.),
+                    );
+                    draw_text_aligned(
+                        ui,
+                        &format!("+{}", late_kind[id]),
+                        r.right() + 0.016,
+                        r5.y - dy2,
+                        (0., 1.),
+                        sm,
+                        Color::new(1., 0.67, 0.57, 1.),
+                    );
                 } else {
                     draw_text_aligned(ui, &count.to_string(), r5.center().x, r5.y - dy2, (0.5, 1.), bg, WHITE);
                 }
@@ -372,9 +387,9 @@ impl EndingScene {
 
         // ---- 左下重试 / 右下继续（斜切板 + 触摸检测，与 Phira-Vrenxz 一致） ----
         fn touched(rect: Rect) -> bool {
-            Judge::get_touches().iter().any(|touch| {
-                matches!(touch.phase, TouchPhase::Started | TouchPhase::Ended) && rect.contains(touch.position)
-            })
+            Judge::get_touches()
+                .iter()
+                .any(|touch| matches!(touch.phase, TouchPhase::Started | TouchPhase::Ended) && rect.contains(touch.position))
         }
         let dy3 = 0.006;
         let bw = 0.17;
@@ -393,7 +408,7 @@ impl EndingScene {
             draw_parallelogram(r_retry, None, cb, true);
             draw_parallelogram(Rect::new(r_retry.x + r_retry.w * (1. - s3), r_retry.y, r_retry.w * s3, r_retry.h), None, WHITE, false);
             let ct = r_retry.center();
-            draw_texture_ex(*self.icon_retry, ct.x - hs, ct.y - hs, WHITE, params.clone());
+            draw_texture_ex(self.icon_retry.clone().into_inner(), ct.x - hs, ct.y - hs, WHITE, params.clone());
         });
         let r_proceed = Rect::new(1. + bh * slope - bw, top - dy3 - bh, bw, bh);
         self.btn_proceed.inner.set(ui, r_proceed);
@@ -401,7 +416,7 @@ impl EndingScene {
             draw_parallelogram(r_proceed, None, cb, true);
             draw_parallelogram(Rect::new(r_proceed.x, r_proceed.y, r_proceed.w * s3, r_proceed.h), None, WHITE, false);
             let ct = r_proceed.center();
-            draw_texture_ex(*self.icon_proceed, ct.x - hs, ct.y - hs, WHITE, params);
+            draw_texture_ex(self.icon_proceed.clone().into_inner(), ct.x - hs, ct.y - hs, WHITE, params);
         });
         // 按下（Started）即触发，无需等待进场动画结束；动画已缩短到 1 秒内完成。
         if touched(r_retry) {
@@ -437,8 +452,13 @@ impl EndingScene {
             String::new()
         };
         draw_text_aligned(ui, &rks_text, sub.center().x, sub.center().y, (0.5, 0.5), 0.37, Color::new(0., 0., 0., alpha));
-        let r10 = draw_illustration(*self.player, 1. - 0.21, main1.center().y, 0.12 / (0.076 * 7.), 0.12 / (0.076 * 7.), color);
-        let mut text2 = ui.text(&self.player_name).pos(r10.x - 0.015, r10.center().y - 0.002).anchor(1., 0.5).size(0.54).color(color);
+        let r10 = draw_illustration(self.player.clone().into_inner(), 1. - 0.21, main1.center().y, 0.12 / (0.076 * 7.), 0.12 / (0.076 * 7.), color);
+        let mut text2 = ui
+            .text(&self.player_name)
+            .pos(r10.x - 0.015, r10.center().y - 0.002)
+            .anchor(1., 0.5)
+            .size(0.54)
+            .color(color);
         let text_rect = text2.measure();
         draw_parallelogram(
             Rect::new(text_rect.x - main1.h * slope - 0.02, main1.y, r10.x - text_rect.x + main1.h * slope * 2. + 0.021, main1.h),
@@ -471,7 +491,7 @@ impl EndingScene {
                 draw_parallelogram(Rect::new(mx, my, mw, mh), None, Color::new(0., 0., 0., 0.6 * alpha), false);
                 let isz = mh * 0.78;
                 let ir = Rect::new(mx + (mw - isz) / 2. + mh * slope * 0.5, my + (mh - isz) / 2., isz, isz);
-                ui.fill_rect(ir, (*self.mod_icons[idx], ir, ScaleType::Fit, semi_white(0.9 * alpha)));
+                ui.fill_rect(ir, (self.mod_icons[idx].clone().into_inner(), ir, ScaleType::Fit, semi_white(0.9 * alpha)));
                 mx += mw + 0.012;
             }
         }
@@ -486,7 +506,11 @@ impl EndingScene {
             let mut tr = sr;
             tr.y -= tr.h * (1. - tp);
             rect_shadow(tr, 0.01, 0.5);
-            let (tex, ta) = if self.next == 1 { (*self.background, 0.3) } else { (*self.illustration, 0.55) };
+            let (tex, ta) = if self.next == 1 {
+                (self.background.clone().into_inner(), 0.3)
+            } else {
+                (self.illustration.clone().into_inner(), 0.55)
+            };
             ui.fill_rect(tr, (tex, tr));
             ui.fill_rect(tr, semi_black(ta));
         }
@@ -589,10 +613,10 @@ impl Scene for EndingScene {
         let asp = -cam.zoom.y;
         let top = 1. / asp;
         let t = tm.now() as f32;
-        cam.render_target = self.target;
+        cam.render_target = self.target.clone();
         let sr = ui.screen_rect();
         set_camera(&cam);
-        draw_background(*self.background, ui.viewport);
+        draw_background(self.background.clone().into_inner(), ui.viewport);
 
         fn ran(t: f32, l: f32, r: f32) -> f32 {
             ((t - l) / (r - l)).clamp(0., 1.)
@@ -653,7 +677,7 @@ impl Scene for EndingScene {
             let p = ran(t, 1.7, 2.4).powi(2);
             let r = Rect::new(0.75, br.center().y, 0., 0.).feather(0.13 + (1. - p) * 0.05);
             let r = contain_rect(icon, r);
-            ui.fill_rect(r, (**icon, r, ScaleType::Fit, semi_white(p)));
+            ui.fill_rect(r, (icon.clone().into_inner(), r, ScaleType::Fit, semi_white(p)));
 
             let y = y + 0.16;
             let lf = -0.48 + (1.2 - y) / 1.9 * 0.4;
@@ -780,12 +804,20 @@ impl Scene for EndingScene {
                         .text(format!("-{}", res.early_kind[id]))
                         .pos(x + 0.03, y)
                         .size(s)
-                        .color(if xchs { Color::new(0.984, 0.973, 0.886, 1.) } else { Color::from_hex_rgb(0x81d4fa) })
+                        .color(if xchs {
+                            Color::new(0.984, 0.973, 0.886, 1.)
+                        } else {
+                            Color::from_hex_rgb(0x81d4fa)
+                        })
                         .draw_using(&BOLD_FONT);
                     ui.text(format!("+{}", res.late_kind[id]))
                         .pos(r.right() + 0.01, y)
                         .size(s)
-                        .color(if xchs { Color::new(1.0, 0.58, 0.706, 1.) } else { Color::from_hex_rgb(0xffab91) })
+                        .color(if xchs {
+                            Color::new(1.0, 0.58, 0.706, 1.)
+                        } else {
+                            Color::from_hex_rgb(0xffab91)
+                        })
                         .draw_using(&BOLD_FONT)
                 } else {
                     ui.text(count.to_string()).pos(x + 0.06, y).size(s).draw_using(&BOLD_FONT)
@@ -880,9 +912,16 @@ impl Scene for EndingScene {
             r.x -= r.w;
             r.y -= r.h;
             self.btn_proceed.render_shadow(ui, r, t, |ui, path| {
-                ui.fill_path(&path, if PREFER_ALT_UI.load(std::sync::atomic::Ordering::Relaxed) { Color::new(0.949, 0.412, 0.580, 1.) } else { Color::from_hex_rgb(0x3f51b5) });
+                ui.fill_path(
+                    &path,
+                    if PREFER_ALT_UI.load(std::sync::atomic::Ordering::Relaxed) {
+                        Color::new(0.949, 0.412, 0.580, 1.)
+                    } else {
+                        Color::from_hex_rgb(0x3f51b5)
+                    },
+                );
                 let ir = Rect::new(r.x + 0.05, r.center().y, 0., 0.).feather(0.03);
-                ui.fill_rect(ir, (*self.icon_proceed, ir));
+                ui.fill_rect(ir, (self.icon_proceed.clone().into_inner(), ir));
                 ui.text(tl!("proceed"))
                     .pos((ir.right() + r.right() - 0.01) / 2., r.center().y)
                     .anchor(0.5, 0.5)
@@ -893,9 +932,16 @@ impl Scene for EndingScene {
 
             r.x -= r.w + 0.02;
             self.btn_retry.render_shadow(ui, r, t, |ui, path| {
-                ui.fill_path(&path, if PREFER_ALT_UI.load(std::sync::atomic::Ordering::Relaxed) { Color::new(0.243, 0.165, 0.255, 1.) } else { Color::from_hex_rgb(0x78909c) });
+                ui.fill_path(
+                    &path,
+                    if PREFER_ALT_UI.load(std::sync::atomic::Ordering::Relaxed) {
+                        Color::new(0.243, 0.165, 0.255, 1.)
+                    } else {
+                        Color::from_hex_rgb(0x78909c)
+                    },
+                );
                 let ir = Rect::new(r.x + 0.05, r.center().y, 0., 0.).feather(0.03);
-                ui.fill_rect(ir, (*self.icon_retry, ir));
+                ui.fill_rect(ir, (self.icon_retry.clone().into_inner(), ir));
                 ui.text(tl!("retry"))
                     .pos((ir.right() + r.right() - 0.01) / 2., r.center().y)
                     .anchor(0.5, 0.5)
@@ -984,17 +1030,17 @@ impl Scene for EndingScene {
                     let icon_x = current_x + (para_w - icon_size) / 2. + skew_offset / 2.;
                     let icon_y = ty - icon_size / 2.;
                     let icon_rect = Rect::new(icon_x, icon_y, icon_size, icon_size);
-                    ui.fill_rect(icon_rect, (*self.mod_icons[mod_idx], icon_rect, ScaleType::Fit, semi_black(0.6)));
+                    ui.fill_rect(icon_rect, (self.mod_icons[mod_idx].clone().into_inner(), icon_rect, ScaleType::Fit, semi_black(0.6)));
                     current_x = para_right + 0.02;
                 }
             }
         }
         clip_sector(ui, ct, sector_start, sector_start + center_angle, |ui| {
-            ui.fill_rect(sr, (*self.illustration, sr));
+            ui.fill_rect(sr, (self.illustration.clone().into_inner(), sr));
         });
         let sector_start = (p * 1.4 - 0.3).max(0.) * (angle_end - angle_start - center_angle) + angle_start;
         clip_sector(ui, ct, sector_start, sector_start + center_angle * 0.5, |ui| {
-            ui.fill_rect(sr, (*self.illustration, sr.feather(0.15)));
+            ui.fill_rect(sr, (self.illustration.clone().into_inner(), sr.feather(0.15)));
         });
 
         ui.alpha(pf, |ui| {
@@ -1034,7 +1080,7 @@ impl Scene for EndingScene {
             } else {
                 (&self.illustration, 0.55)
             };
-            ui.fill_rect(r, (**tex, r));
+            ui.fill_rect(r, (tex.clone().into_inner(), r));
             ui.fill_rect(r, semi_black(alpha));
         }
 
@@ -1062,4 +1108,3 @@ impl Scene for EndingScene {
         }
     }
 }
-

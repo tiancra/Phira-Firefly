@@ -168,7 +168,6 @@ pub fn write_zip(entries: Vec<Entry>, file: File, progress: &Progress) -> Result
     Ok(())
 }
 
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Category {
     Account,
@@ -178,7 +177,13 @@ pub enum Category {
     Themes,
 }
 
-pub const CATEGORIES: [Category; 5] = [Category::Account, Category::Settings, Category::Charts, Category::ResPack, Category::Themes];
+pub const CATEGORIES: [Category; 5] = [
+    Category::Account,
+    Category::Settings,
+    Category::Charts,
+    Category::ResPack,
+    Category::Themes,
+];
 
 impl Category {
     pub const fn index(self) -> usize {
@@ -309,8 +314,7 @@ pub struct ImportPlan {
 /// 读取数据包清单并生成导入计划。
 pub fn prepare_import(file: &str) -> Result<ImportPlan> {
     let invalid = || anyhow!("invalid data package");
-    let mut zip = zip::ZipArchive::new(BufReader::new(File::open(file).with_context(|| format!("failed to open {file}"))?))
-        .map_err(|_| invalid())?;
+    let mut zip = zip::ZipArchive::new(BufReader::new(File::open(file).with_context(|| format!("failed to open {file}"))?)).map_err(|_| invalid())?;
 
     let (categories, conflict) = {
         let mut entry = zip.by_name("export.json").map_err(|_| invalid())?;
@@ -384,11 +388,7 @@ pub fn merge_data_json(bytes: &[u8], categories: &[Category], conflict: Conflict
                 }
                 // 忽略冲突时只补充本地没有的谱面条目
                 (Conflict::Ignore, "charts") => {
-                    let existing = current
-                        .get("charts")
-                        .and_then(Value::as_array)
-                        .cloned()
-                        .unwrap_or_default();
+                    let existing = current.get("charts").and_then(Value::as_array).cloned().unwrap_or_default();
                     let known = existing
                         .iter()
                         .filter_map(|it| it.get("local_path").and_then(Value::as_str).map(str::to_owned))
@@ -405,9 +405,7 @@ pub fn merge_data_json(bytes: &[u8], categories: &[Category], conflict: Conflict
                     current.insert("charts".to_owned(), Value::Array(merged));
                 }
                 (Conflict::Ignore, "local_records") => {
-                    let entry = current
-                        .entry("local_records")
-                        .or_insert_with(|| Value::Object(Default::default()));
+                    let entry = current.entry("local_records").or_insert_with(|| Value::Object(Default::default()));
                     if let (Some(dst), Some(src)) = (entry.as_object_mut(), value.as_object()) {
                         for (path, record) in src {
                             if !dst.contains_key(path) {

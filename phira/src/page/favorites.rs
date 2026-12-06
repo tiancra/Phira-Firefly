@@ -1109,18 +1109,28 @@ impl Page for FavoritesPage {
                 ui.fill_path(&br.feather(-0.004).rounded(0.02), Color::new(1.0, 0.58, 0.706, 0.14));
                 ui.text("\u{2190}")
                     .pos(br.center().x, br.center().y)
-                    .anchor(0.5, 0.5).no_baseline().size(0.5)
-                    .color(accent).draw();
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
                 let title_x = br.right() + 0.04;
                 let title_y = bar_y + HDR_H * 0.38;
-                let title = ui.text("Favorites")
+                let title = ui
+                    .text("Favorites")
                     .pos(title_x, title_y)
-                    .anchor(0., 0.5).no_baseline().size(0.9)
-                    .color(cream).draw();
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.9)
+                    .color(cream)
+                    .draw();
                 ui.text("\u{2665}")
                     .pos(title.right() + 0.028, title.center().y)
-                    .anchor(0., 0.5).no_baseline().size(0.5)
-                    .color(accent).draw();
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
                 ui.fill_path(&Rect::new(title_x, bar_y + HDR_H - 0.014, 0.13, 0.006).rounded(0.003), accent);
             });
         }
@@ -1140,7 +1150,7 @@ impl Page for FavoritesPage {
                     ui.dy(-ui.top + 0.03);
                     let s = 0.08;
                     let r = Rect::new(-s, 0., s, s);
-                    ui.fill_rect(r, (*self.icons.menu, r, ScaleType::Fit, WHITE));
+                    ui.fill_rect(r, (self.icons.menu.clone().into_inner(), r, ScaleType::Fit, WHITE));
                     self.operations_menu_btn.set(ui, r);
                     if self.need_show_operations_menu {
                         self.need_show_operations_menu = false;
@@ -1152,7 +1162,7 @@ impl Page for FavoritesPage {
                     }
                     if get_data().collection_by_index(index).is_owned() {
                         ui.dx(-r.w - 0.03);
-                        ui.fill_rect(r, (*self.icons.edit, r, ScaleType::Fit, WHITE));
+                        ui.fill_rect(r, (self.icons.edit.clone().into_inner(), r, ScaleType::Fit, WHITE));
                         self.edit_btn.set(ui, r);
                         if self.need_show_edit_menu {
                             self.need_show_edit_menu = false;
@@ -1168,9 +1178,9 @@ impl Page for FavoritesPage {
                         r,
                         (
                             if get_data().collection_by_index(index).id.is_some() {
-                                *self.icons.cloud_check
+                                self.icons.cloud_check.clone().into_inner()
                             } else {
-                                *self.icons.cloud_none
+                                self.icons.cloud_none.clone().into_inner()
                             },
                             r,
                             ScaleType::Fit,
@@ -1186,12 +1196,12 @@ impl Page for FavoritesPage {
                         self.cloud_menu.show(ui, t, Rect::new(r.x - d, r.bottom() + 0.02, r.w + d, h));
                     }
                     ui.dx(-r.w - 0.03);
-                    ui.fill_rect(r, (*self.icons.info, r, ScaleType::Fit));
+                    ui.fill_rect(r, (self.icons.info.clone().into_inner(), r, ScaleType::Fit));
                     self.info_btn.set(ui, r);
 
                     ui.dx(-r.w - 0.03);
                     if self.fetch_like_task.is_some() {
-                        ui.fill_rect(r, (*self.icons.heart_outline, r, ScaleType::Fit, semi_white(0.4)));
+                        ui.fill_rect(r, (self.icons.heart_outline.clone().into_inner(), r, ScaleType::Fit, semi_white(0.4)));
                         let ct = r.center();
                         ui.loading(
                             ct.x,
@@ -1206,7 +1216,7 @@ impl Page for FavoritesPage {
                         );
                     } else {
                         let icon = if self.liked { &self.icons.heart } else { &self.icons.heart_outline };
-                        ui.fill_rect(r, (**icon, r, ScaleType::Fit, if self.liked { ORANGE } else { WHITE }));
+                        ui.fill_rect(r, (icon.clone().into_inner(), r, ScaleType::Fit, if self.liked { ORANGE } else { WHITE }));
                         self.like_btn.set(ui, r);
                     }
                 });

@@ -152,7 +152,7 @@ impl ProfileScene {
         let muted = Color::new(1.0, 0.776, 0.847, 0.62);
 
         let sr = ui.screen_rect();
-        ui.fill_rect(sr, (*self.background, sr));
+        ui.fill_rect(sr, (self.background.clone().into_inner(), sr));
         ui.fill_rect(sr, Color::new(0.075, 0.045, 0.09, 0.72));
         for k in 0..6 {
             ui.text("\u{2661}")
@@ -323,7 +323,7 @@ impl ProfileScene {
                                     item.illu.notify();
                                     ui.fill_path(&cd.feather(0.006).rounded(0.02), Color::new(1.0, 0.58, 0.706, 0.12));
                                     item.btn.render_shadow(ui, cd, t, |ui, path| {
-                                        ui.fill_path(&path, (*item.illu.texture.0, cd));
+                                        ui.fill_path(&path, (item.illu.texture.0.clone().into_inner(), cd));
                                         ui.fill_path(&path, Color::new(0.12, 0.06, 0.11, 0.55));
                                         ui.stroke_path(&path, 0.0035, Color::new(1.0, 0.776, 0.847, 0.5));
                                     });
@@ -331,7 +331,7 @@ impl ProfileScene {
                                     let icon = icon_index(item.record.score as _, item.record.full_combo);
                                     let s = 0.062_f32;
                                     let ir = Rect::new(cd.x + pad1, cd.y + pad1, s, s);
-                                    ui.fill_rect(ir, (*self.rank_icons[icon], ir, ScaleType::Fit));
+                                    ui.fill_rect(ir, (self.rank_icons[icon].clone().into_inner(), ir, ScaleType::Fit));
 
                                     if let Some(Ok(name)) = item.name.get().as_ref() {
                                         ui.text(name)
@@ -493,7 +493,7 @@ impl Scene for ProfileScene {
         }
         if self.btn_name.touch(touch) {
             if let Some(user) = &self.user {
-                unsafe { get_internal_gl() }.quad_context.clipboard_set(&user.name);
+                miniquad::window::clipboard_set(&user.name);
                 show_message(tl!("name-copied")).ok();
             }
             return Ok(true);
@@ -545,9 +545,9 @@ impl Scene for ProfileScene {
         let t = tm.now() as f32;
 
         let r = ui.screen_rect();
-        ui.fill_rect(r, (*self.background, r));
+        ui.fill_rect(r, (self.background.clone().into_inner(), r));
         let r = ui.back_rect();
-        ui.fill_rect(r, (*self.icon_back, r));
+        ui.fill_rect(r, (self.icon_back.clone().into_inner(), r));
         self.btn_back.set(ui, r);
 
         let r = Rect::new(-0.85, -ui.top + 0.1, 0.6, 2.);
@@ -664,14 +664,14 @@ impl Scene for ProfileScene {
                                     }
                                     item.illu.notify();
                                     item.btn.render_shadow(ui, r, t, |ui, path| {
-                                        ui.fill_path(&path, (*item.illu.texture.0, r));
+                                        ui.fill_path(&path, (item.illu.texture.0.clone().into_inner(), r));
                                         ui.fill_path(&path, semi_black(0.6));
                                     });
 
                                     let icon = icon_index(item.record.score as _, item.record.full_combo);
                                     let s = r.h - pad * 2.;
                                     let ir = Rect::new(r.x + pad, r.y + pad, s, s);
-                                    ui.fill_rect(ir, (*self.rank_icons[icon], ir, ScaleType::Fit));
+                                    ui.fill_rect(ir, (self.rank_icons[icon].clone().into_inner(), ir, ScaleType::Fit));
 
                                     let lf = ir.right() + 0.02;
 

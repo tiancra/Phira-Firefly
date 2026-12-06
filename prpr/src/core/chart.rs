@@ -1,4 +1,4 @@
-﻿use super::{BpmList, Effect, JudgeLine, JudgeLineKind, Matrix, Resource, UIElement, Vector};
+use super::{BpmList, Effect, JudgeLine, JudgeLineKind, Matrix, Resource, UIElement, Vector};
 use crate::{core::Object, fs::FileSystem, judge::JudgeStatus, parse::Lyrics, ui::Ui};
 use anyhow::{Context, Result};
 use macroquad::prelude::*;
@@ -193,7 +193,10 @@ impl Chart {
             }
             drop(guard);
             res.note_buffer.borrow_mut().draw_all();
-            if res.config.sample_count > 1 {
+            // Gameplay renders directly to the swapchain while its offscreen
+            // target is temporarily detached. Do not force a GPU flush when
+            // there is no multisample target to resolve.
+            if res.config.sample_count > 1 && res.chart_target.is_some() {
                 unsafe { get_internal_gl() }.flush();
                 if let Some(target) = &res.chart_target {
                     target.blit();
@@ -212,6 +215,5 @@ impl Chart {
                 }
             }
         });
-
     }
 }

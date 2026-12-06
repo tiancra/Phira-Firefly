@@ -14,7 +14,7 @@ use prpr::{
     ext::{semi_black, semi_white, unzip_into, RectExt, SafeTexture, ScaleType},
     scene::{request_file, NextScene, Scene},
     time::TimeManager,
-    ui::{button_hit, button_hit_large, Dialog, DRectButton, PREFER_ALT_UI, RectButton, Scroll, Ui},
+    ui::{button_hit, button_hit_large, DRectButton, Dialog, RectButton, Scroll, Ui, PREFER_ALT_UI},
 };
 use serde::Deserialize;
 use std::{
@@ -99,10 +99,8 @@ fn transit_time() -> Option<f32> {
 /// 该目录缺失时回退到编译期内嵌资源）。
 fn load_default_theme() -> Result<ThemeItem> {
     let base = "assets/theme/default";
-    let cfg_text = std::fs::read_to_string(format!("{base}/config.json"))
-        .unwrap_or_else(|_| DEFAULT_THEME_CONFIG.to_string());
-    let cfg: ThemeConfig =
-        serde_json::from_str(&cfg_text).context("parse default theme config")?;
+    let cfg_text = std::fs::read_to_string(format!("{base}/config.json")).unwrap_or_else(|_| DEFAULT_THEME_CONFIG.to_string());
+    let cfg: ThemeConfig = serde_json::from_str(&cfg_text).context("parse default theme config")?;
     // 封面按 config.json 的 cover 字段读取（兼容 "./cover.jpg" 等相对写法），读不到时回退内嵌资源。
     let cover_name = cfg.cover.trim_start_matches("./").trim_start_matches('/');
     let cover_bytes = match std::fs::read(format!("{base}/{cover_name}")) {
@@ -144,8 +142,7 @@ pub fn import_theme_from_zip(file: String) -> Result<String> {
         // 先读 zip 内 config.json，确认是合法主题包
         let config: ThemeConfig = {
             let mut zip = zip::ZipArchive::new(BufReader::new(File::open(&file)?))?;
-            let x = serde_json::from_reader(zip.by_name("config.json").context("missing config.json")?)
-                .context("invalid config.json")?;
+            let x = serde_json::from_reader(zip.by_name("config.json").context("missing config.json")?).context("invalid config.json")?;
             x
         };
         let mut uuid = Uuid::new_v4();
@@ -252,11 +249,13 @@ fn default_audio_path(key: &str) -> Option<&'static str> {
 /// 将非空 path 的资源项注册为覆盖，替换默认 assets 资源后再开始游戏加载。
 /// 主题缺失/解析失败时清空覆盖表（全部回退默认资源），不阻止启动。
 pub fn apply_theme_overrides() {
+    apply_theme(get_data().applied_theme.clone());
+}
+
+/// 按指定主题应用资源覆盖（副屏子进程没有完整存档，单独传入主题 id）。
+pub fn apply_theme(theme: Option<String>) {
     use std::collections::HashMap;
-    let theme_id = get_data()
-        .applied_theme
-        .clone()
-        .unwrap_or_else(|| DEFAULT_THEME_ID.into());
+    let theme_id = theme.unwrap_or_else(|| DEFAULT_THEME_ID.into());
     let Some(dir) = resolve_theme_dir(&theme_id) else {
         prpr::theme::clear_theme_overrides();
         return;
@@ -444,11 +443,7 @@ impl ThemeView {
         let range = self.display_range(content_size);
         if self.items.is_empty() {
             let ct = rl.center();
-            ui.text(tl!("list-empty"))
-                .pos(ct.x, ct.y)
-                .anchor(0.5, 0.5)
-                .no_baseline()
-                .draw();
+            ui.text(tl!("list-empty")).pos(ct.x, ct.y).anchor(0.5, 0.5).no_baseline().draw();
             if !self.import_in_header {
                 self.render_import_btn_at(ui, Rect::new(rl.w - 0.105, 0.015, 0.09, 0.09), t);
             }
@@ -474,7 +469,7 @@ impl ThemeView {
                     f.render(ui, t, |ui| {
                         let card = &mut self.items[id as usize];
                         card.btn.render_shadow(ui, cr, t, |ui, path| {
-                            ui.fill_path(&path, (*card.item.cover, cr.feather(0.01), ScaleType::CropCenter));
+                            ui.fill_path(&path, (card.item.cover.clone().into_inner(), cr.feather(0.01), ScaleType::CropCenter));
                             ui.fill_path(&path, semi_black(0.3));
                             ui.fill_path(&path, (semi_black(0.4), (0., 0.), semi_black(0.85), (0., ch)));
                             let applied = self.applied.as_deref() == Some(&card.item.id);
@@ -536,7 +531,7 @@ impl ThemeView {
                 let r = Rect::tween(&fr, &ui.screen_rect(), p);
                 let path = r.rounded(0.02 * (1. - p));
                 let cover = transit.item.cover.clone();
-                ui.fill_path(&path, (*cover, r.feather(0.01 * (1. - p)), ScaleType::CropCenter));
+                ui.fill_path(&path, (cover.clone().into_inner(), r.feather(0.01 * (1. - p)), ScaleType::CropCenter));
                 ui.fill_path(&path, semi_black(0.55));
                 return;
             }
@@ -677,8 +672,7 @@ impl Scene for ThemeDetailScene {
             if !self.item.is_default {
                 let root = dir::themes()?;
                 let path = format!("{root}/{}", self.item.id);
-                let _ = std::fs::remove_dir_all(&path)
-                    .with_context(|| format!("remove theme dir {path}"));
+                let _ = std::fs::remove_dir_all(&path).with_context(|| format!("remove theme dir {path}"));
                 if get_data().applied_theme.as_deref() == Some(self.item.id.as_str()) {
                     get_data_mut().applied_theme = None;
                 }
@@ -692,7 +686,7 @@ impl Scene for ThemeDetailScene {
     fn render(&mut self, tm: &mut TimeManager, ui: &mut Ui) -> Result<()> {
         let t = tm.now() as f32;
         let rr = ui.screen_rect();
-        ui.fill_rect(rr, (*self.item.cover.clone(), rr, ScaleType::CropCenter));
+        ui.fill_rect(rr, (self.item.cover.clone().into_inner(), rr, ScaleType::CropCenter));
         ui.fill_rect(rr, semi_black(0.55));
 
         // 左上：返回按钮（Official UI 用 back.png 图标；Alt UI 与其他页面一致：粉色圆角底 + ←）
@@ -708,7 +702,7 @@ impl Scene for ThemeDetailScene {
                 .color(Color::new(1.0, 0.58, 0.706, 1.0))
                 .draw();
         } else {
-            ui.fill_rect(back_r, (*self.icon_back, back_r));
+            ui.fill_rect(back_r, (self.icon_back.clone().into_inner(), back_r));
         }
 
         // 右上：更多菜单

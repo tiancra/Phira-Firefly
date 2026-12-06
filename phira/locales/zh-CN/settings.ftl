@@ -10,6 +10,8 @@ theme = 主题
 
 item-lang = 语言
 item-fullscreen = 全屏模式
+item-secondary-display = 启用副屏显示
+item-secondary-display-sub = 在计算机的副屏显示游玩信息等内容。该功能仅 Windows 平台可用，启用后会在副屏显示一个全屏窗口（未连接副屏时不显示，连接后立即显示，断开后自动关闭）。
 item-offline = 离线模式
 item-offline-sub = 在离线模式下将不能上传成绩
 item-server-status = 服务器状态
@@ -145,7 +147,7 @@ about-content =
 item-render-backend = 渲染后端
 item-render-backend-sub = 重启后生效
 item-render-backend-auto = 自动
-item-render-backend-wgpu = Vulkan
+item-render-backend-vulkan = Vulkan
 item-render-backend-opengl = OpenGL
 item-perf-monitor = 实时监测
 item-perf-monitor-sub = 游戏中左上角显示FPS/CPU/内存/GPU/硬盘占用

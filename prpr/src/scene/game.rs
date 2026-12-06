@@ -11,8 +11,10 @@ use super::{
 use crate::{
     bin::BinaryReader,
     config::{Config, Mods},
-    core::{copy_fbo, BadNote, BOLD_FONT, Chart, ChartExtra, DynamicBackground, Effect, Point, RealtimePlaylist, Resource, UIElement, Vector, PGR_FONT},
-    ext::{get_viewport, parse_time, screen_aspect, semi_white, RectExt, SafeTexture, ScaleType},
+    core::{
+        copy_fbo, BadNote, Chart, ChartExtra, DynamicBackground, Effect, Point, RealtimePlaylist, Resource, UIElement, Vector, BOLD_FONT, PGR_FONT,
+    },
+    ext::{draw_texture_ex, get_viewport, parse_time, screen_aspect, semi_white, RectExt, SafeTexture, ScaleType},
     fs::FileSystem,
     gamepad::GamepadFrame,
     info::{ChartFormat, ChartInfo},
@@ -28,11 +30,11 @@ use crate::smtc::{SmtcCommand, SmtcSession};
 use anyhow::{bail, Context, Result};
 use concat_string::concat_string;
 use inputbox::InputBox;
-use std::sync::atomic::Ordering;
 use lyon::path::Path;
 use macroquad::{prelude::*, window::InternalGlContext};
 use sasa::{Music, MusicParams};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::Ordering;
 use std::{
     any::Any,
     cell::RefCell,
@@ -61,8 +63,7 @@ pub struct MpResult {
     pub miss: u32,
 }
 
-static MP_RESULT: std::sync::LazyLock<Mutex<Option<MpResult>>> =
-    std::sync::LazyLock::new(|| Mutex::new(None));
+static MP_RESULT: std::sync::LazyLock<Mutex<Option<MpResult>>> = std::sync::LazyLock::new(|| Mutex::new(None));
 
 pub fn mp_reset_result() {
     *MP_RESULT.lock().unwrap() = None;
@@ -202,9 +203,17 @@ enum State {
 
 struct LyricDisplay {
     line: LyricLine,
-    y_offset: f32,
+    /// 当前纵向位置（向 `target_y` 平滑过渡，形成歌词上滚效果）
+    y: f32,
+    target_y: f32,
     appear_start: f64,
     disappear_start: f64,
+    /// 是否已经测量过行宽/半高
+    measured: bool,
+    /// 是否已经完成首次定位（之后才启用平滑过渡）
+    placed: bool,
+    width: f32,
+    half_h: f32,
 }
 
 pub struct GameScene {
@@ -348,6 +357,18 @@ impl GameScene {
     }
 
     pub async fn load_chart(fs: &mut dyn FileSystem, info: &ChartInfo) -> Result<(Chart, Vec<u8>, ChartFormat)> {
+        Self::load_chart_with_data(fs, info, None).await
+    }
+
+    /// Parse a chart using bytes supplied by a render coordinator. Parallel
+    /// render workers receive the same immutable chart payload, so they don't
+    /// reopen the chart file independently; each still builds its own mutable
+    /// playback state and graphics resources.
+    pub async fn load_chart_with_data(
+        fs: &mut dyn FileSystem,
+        info: &ChartInfo,
+        chart_data: Option<Vec<u8>>,
+    ) -> Result<(Chart, Vec<u8>, ChartFormat)> {
         let extra = fs.load_file("extra.json").await.ok().map(String::from_utf8).transpose()?;
         let mut extra = if let Some(extra) = extra {
             parse_extra(&extra, fs).await.context("Failed to parse extra")?
@@ -370,7 +391,10 @@ impl GameScene {
             }
         }
 
-        let bytes = Self::load_chart_bytes(fs, info).await.context("Failed to load chart")?;
+        let bytes = match chart_data {
+            Some(bytes) => bytes,
+            None => Self::load_chart_bytes(fs, info).await.context("Failed to load chart")?,
+        };
         let format = Self::infer_chart_format(info, &bytes);
         let mut chart = match format {
             ChartFormat::Rpe => parse_rpe(&String::from_utf8_lossy(&bytes), fs, extra, info.use_rpe_170_speed.unwrap_or_default()).await,
@@ -479,6 +503,14 @@ impl GameScene {
             Vec::new()
         };
 
+        // 副屏显示：同样需要在 fs 被移入 Resource 之前取出曲绘原始字节
+        if config.secondary_display {
+            let cover = fs.load_file(&info.illustration).await.unwrap_or_default();
+            if !cover.is_empty() {
+                crate::secondary::publish_cover(cover);
+            }
+        }
+
         let mut res = Resource::new(
             config,
             info,
@@ -493,13 +525,23 @@ impl GameScene {
         .await
         .context("Failed to load resources")?;
 
+        // Allocate chart/MSAA and shader ping-pong targets during scene load,
+        // so the first active shader frame does not stall to create surfaces.
+        res.update_size(get_viewport());
+
         // media 音频改走音乐通道（Music）：按 media 事件索引存储；其余 hitsound 仍走音效
         {
             let media_paths: Vec<String> = chart.extra.media.iter().map(|(_, p)| p.clone()).collect();
             let mut media_musics: Vec<Option<Music>> = Vec::with_capacity(media_paths.len());
             for path in &media_paths {
                 match chart.hitsounds.get(path).cloned() {
-                    Some(clip) => match res.audio.create_music(clip, MusicParams { amplifier: res.config.volume_music as _, ..Default::default() }) {
+                    Some(clip) => match res.audio.create_music(
+                        clip,
+                        MusicParams {
+                            amplifier: res.config.volume_music as _,
+                            ..Default::default()
+                        },
+                    ) {
                         Ok(music) => {
                             media_musics.push(Some(music));
                             tracing::debug!("media: music ready {path}");
@@ -1070,26 +1112,14 @@ impl GameScene {
 
         while self.lyric_index < self.lyrics.len() && self.lyrics[self.lyric_index].start_time <= time + FADE_IN_TIME {
             let line = &self.lyrics[self.lyric_index];
-            let mut y_offset = 0.0;
 
-            if !matches!(line.role, LyricRole::Background) {
-                for active in &self.active_lyrics {
-                    // 只在同 role 之间垂直堆叠，Main(左) 与 Duet(右) 应并排显示
-                    if active.line.role == line.role && active.line.end_time > line.start_time {
-                        y_offset += self.text_height * 1.5;
-                    }
-                }
-            } else {
-                if let Some(last_main) = self.active_lyrics.iter().rev().find(|l| !matches!(l.line.role, LyricRole::Background)) {
-                    y_offset = last_main.y_offset;
-                }
-            }
-
+            // 主歌词会一直保留到它的背景歌词唱完；后续歌词一律排到当前可见歌词的下方
+            // （见 render_lyrics 的动态排版），上方歌词消失后再平滑上移。
             let mut disappear_start = line.end_time;
-            if !matches!(line.role, LyricRole::Background) {
+            if !line.role.is_background() {
                 for i in self.lyric_index + 1..self.lyrics.len() {
                     let next_line = &self.lyrics[i];
-                    if next_line.start_time <= line.end_time && matches!(next_line.role, LyricRole::Background) {
+                    if next_line.start_time <= line.end_time && next_line.role.side() == line.role.side() && next_line.role.is_background() {
                         disappear_start = disappear_start.max(next_line.end_time);
                     } else if next_line.start_time > line.end_time {
                         break;
@@ -1099,9 +1129,14 @@ impl GameScene {
 
             self.active_lyrics.push(LyricDisplay {
                 line: line.clone(),
-                y_offset,
+                y: 0.,
+                target_y: 0.,
                 appear_start: line.start_time,
                 disappear_start,
+                measured: false,
+                placed: false,
+                width: 0.,
+                half_h: 0.,
             });
             self.lyric_index += 1;
         }
@@ -1112,6 +1147,8 @@ impl GameScene {
     fn render_lyrics(&mut self, ui: &mut Ui, time: f64) {
         const FADE_IN_TIME: f64 = 0.5;
         const FADE_OUT_TIME: f64 = 0.3;
+        /// 左右两侧歌词之间的可用宽度（左侧起点 -0.9 到右侧终点 0.9，留出间隙）
+        const LYRIC_SIDE_SPACE: f32 = 1.72;
 
         if self.active_lyrics.is_empty() {
             return;
@@ -1124,6 +1161,59 @@ impl GameScene {
         let res = &mut self.res;
         let top = -1. / res.aspect_ratio;
         let lyrics_center_y = top + (1. / res.aspect_ratio * 2.) * (1. / 3.);
+        let th = self.text_height;
+
+        // 动态排版：每帧按当前仍在显示的行重新分配纵向位置。
+        // 上一句还在等背景歌词时，新歌词排在它下方；上一句消失后，下方歌词平滑上移到主位置。
+        // 同一侧的行必然错开；主声部（左）与对唱声部（右）只要实测行宽放得下就保持并排。
+        for i in 0..self.active_lyrics.len() {
+            let role = self.active_lyrics[i].line.role;
+            let size = if role.is_background() { 0.5 } else { 0.8 };
+            if !self.active_lyrics[i].measured {
+                let width: f32 = self.active_lyrics[i]
+                    .line
+                    .words
+                    .iter()
+                    .map(|w| ui.text(&w.text).size(size).measure().w)
+                    .sum();
+                let item = &mut self.active_lyrics[i];
+                item.width = width;
+                item.half_h = th * if role.is_background() { 0.31 } else { 0.5 };
+                item.measured = true;
+            }
+            let (width, half_h) = (self.active_lyrics[i].width, self.active_lyrics[i].half_h);
+            let target = {
+                let prev = &self.active_lyrics[..i];
+                if role.is_background() {
+                    // 背景歌词紧跟所属声部的歌词下方
+                    prev.iter()
+                        .rev()
+                        .find(|l| !l.line.role.is_background() && l.line.role.side() == role.side())
+                        .map_or(0., |l| l.target_y + th * 1.8)
+                } else {
+                    let mut y = 0.0f32;
+                    for l in prev {
+                        let same_side = l.line.role.side() == role.side();
+                        if !same_side && l.width + width <= LYRIC_SIDE_SPACE {
+                            // 左右两侧且放得下：保持并排
+                            continue;
+                        }
+                        y = y.max(l.target_y + l.half_h + th * 0.5 + half_h);
+                    }
+                    y
+                }
+            };
+            let item = &mut self.active_lyrics[i];
+            item.target_y = target;
+            if !item.placed {
+                item.y = target;
+                item.placed = true;
+            }
+        }
+        let k = 1. - (-get_frame_time().clamp(0., 0.1) * 12.).exp();
+        for lyric in &mut self.active_lyrics {
+            lyric.y += (lyric.target_y - lyric.y) * k;
+        }
 
         for lyric in &self.active_lyrics {
             let appear_progress = ((time - lyric.appear_start) / FADE_IN_TIME).clamp(0.0, 1.0);
@@ -1140,22 +1230,17 @@ impl GameScene {
                 LyricRole::Main => (-1.0 + 0.1, 0.0, 0.8),
                 LyricRole::Duet => (1.0 - 0.1, 1.0, 0.8),
                 LyricRole::Background => (-1.0 + 0.1, 0.0, 0.5),
+                LyricRole::BackgroundDuet => (1.0 - 0.1, 1.0, 0.5),
             };
 
-            let base_y = match role {
-                LyricRole::Background => lyrics_center_y + self.text_height * 1.8,
-                _ => lyrics_center_y,
-            } + lyric.y_offset;
+            let base_y = lyrics_center_y + lyric.y;
 
             let alpha_value = match role {
-                LyricRole::Background => alpha * 0.6,
+                LyricRole::Background | LyricRole::BackgroundDuet => alpha * 0.6,
                 _ => alpha,
             };
 
-            let mut total_width = 0.0;
-            for word in &lyric.line.words {
-                total_width += ui.text(&word.text).size(size).measure().w;
-            }
+            let total_width = lyric.width;
 
             let mut current_x = 0.0;
             for (i, word) in lyric.line.words.iter().enumerate() {
@@ -1238,8 +1323,12 @@ impl GameScene {
                     }
                     let isz = br.h * 0.56;
                     let ir = Rect::new(br.x + 0.045, br.center().y - isz * 0.5, isz, isz);
-                    let icon_c = if primary && enabled { cream } else { Color::new(pink.r, pink.g, pink.b, pink.a * ea) };
-                    ui.fill_rect(ir, (**tex, ir, ScaleType::Fit, icon_c));
+                    let icon_c = if primary && enabled {
+                        cream
+                    } else {
+                        Color::new(pink.r, pink.g, pink.b, pink.a * ea)
+                    };
+                    ui.fill_rect(ir, (tex.clone().into_inner(), ir, ScaleType::Fit, icon_c));
                     ui.text(label)
                         .pos(ir.right() + 0.035, br.center().y)
                         .anchor(0., 0.5)
@@ -1253,7 +1342,7 @@ impl GameScene {
                 pill(ui, xchs_row(2), &res.icon_back, "Exit", false, true);
             } else {
                 draw_texture_ex(
-                    *res.icon_back,
+                    res.icon_back.clone().into_inner(),
                     -s * 3. - w,
                     -s + o,
                     c,
@@ -1263,9 +1352,9 @@ impl GameScene {
                     },
                 );
                 let r = Rect::new(0., o, 0., 0.).feather(s);
-                ui.fill_rect(r, (*res.icon_retry, r.feather(0.02), ScaleType::Fit, if no_retry { disabled_color } else { c }));
+                ui.fill_rect(r, (res.icon_retry.clone().into_inner(), r.feather(0.02), ScaleType::Fit, if no_retry { disabled_color } else { c }));
                 draw_texture_ex(
-                    *res.icon_resume,
+                    res.icon_resume.clone().into_inner(),
                     s + w,
                     -s + o,
                     if self.dead { disabled_color } else { c },
@@ -1672,6 +1761,13 @@ fn transform_touch_pos(pos: Vec2) -> Vec2 {
     )
 }
 
+impl Drop for GameScene {
+    fn drop(&mut self) {
+        // 副屏显示：结算界面返回时会直接弹出两层，这里兜底隐藏游玩信息
+        crate::secondary::publish_gameplay(None);
+    }
+}
+
 impl Scene for GameScene {
     fn enter(&mut self, tm: &mut TimeManager, target: Option<RenderTarget>) -> Result<()> {
         #[cfg(target_arch = "wasm32")]
@@ -2029,18 +2125,13 @@ impl Scene for GameScene {
         self.chart.update(&mut self.res);
 
         // Health bar mod: deduct HP on Good/Bad/Miss, trigger skip when HP <= 0
-        if self.res.config.mods.contains(Mods::HEALTH_BAR)
-            && !self.skip_done
-            && matches!(self.state, State::Playing)
-        {
+        if self.res.config.mods.contains(Mods::HEALTH_BAR) && !self.skip_done && matches!(self.state, State::Playing) {
             let counts = self.judge.counts();
             let good_delta = counts[1].saturating_sub(self.last_judge_counts[1]);
             let bad_delta = counts[2].saturating_sub(self.last_judge_counts[2]);
             let miss_delta = counts[3].saturating_sub(self.last_judge_counts[3]);
             if good_delta > 0 || bad_delta > 0 || miss_delta > 0 {
-                self.health -= (good_delta as f32) * 1.0
-                    + (bad_delta as f32) * 2.0
-                    + (miss_delta as f32) * 5.0;
+                self.health -= (good_delta as f32) * 1.0 + (bad_delta as f32) * 2.0 + (miss_delta as f32) * 5.0;
                 self.last_judge_counts = counts;
                 if self.health <= 0.0 {
                     self.health = 0.0;
@@ -2177,7 +2268,8 @@ impl Scene for GameScene {
             } else {
                 false
             };
-            let skip_activated = alt_s_down || gp_skip_down || (self.skip_bar_from_corners && corner_fingers_alive) || (all_four_corners && !self.skip_bar_active);
+            let skip_activated =
+                alt_s_down || gp_skip_down || (self.skip_bar_from_corners && corner_fingers_alive) || (all_four_corners && !self.skip_bar_active);
 
             if skip_activated {
                 self.skip_bar_retracting = false;
@@ -2270,6 +2362,15 @@ impl Scene for GameScene {
                 return Ok(());
             }
         }
+        // 副屏显示：发布实时游玩状态
+        crate::secondary::publish_gameplay(Some(crate::secondary::GameplayState {
+            name: self.res.info.name.clone(),
+            score: self.judge.score(),
+            counts: self.judge.counts(),
+            accuracy: self.judge.real_time_accuracy() as f32,
+            xcsim: self.xcsim,
+            shiny_perfect: self.judge.shiny_perfect(),
+        }));
         Ok(())
     }
 
@@ -2338,19 +2439,15 @@ impl Scene for GameScene {
             -1.
         };
 
+        let scene_target = self.res.camera.render_target.clone();
         let res = &mut self.res;
         let asp = ui.viewport.2 as f32 / ui.viewport.3 as f32;
-        if res.update_size(ui.viewport) || self.mode == GameMode::View {
-            set_camera(&res.camera);
-        }
+        res.update_size(ui.viewport);
+        // Preserve the scene's output target. Offline video rendering assigns
+        // an offscreen target when the scene enters; dropping it here sends
+        // gameplay to the window while the capture keeps showing LoadingScene.
+        set_camera(&res.camera);
 
-        let msaa = res.config.sample_count > 1;
-
-        let chart_onto = res
-            .chart_target
-            .as_ref()
-            .map(|it| if msaa { it.input() } else { it.output() })
-            .or(res.camera.render_target);
         if let Some(dbg) = &mut res.dynamic_bg {
             let vp = ui.viewport;
             dbg.update(tm.now() as f32, vp, Some(tm.now() as f32));
@@ -2363,47 +2460,56 @@ impl Scene for GameScene {
             res.background = rbg.texture();
         }
 
-        push_camera_state();
-        self.gl.quad_gl.viewport(None);
-        set_camera(&Camera2D {
-            zoom: vec2(1., -(ui.viewport.2 as f32 / ui.viewport.3 as f32)),
-            ..Default::default()
-        });
-        draw_background(*res.background, ui.viewport);
-        pop_camera_state();
-
-        push_camera_state();
-        set_camera(&Camera2D {
-            zoom: vec2(1., -asp),
-            viewport: if res.chart_target.is_some() { None } else { Some(ui.viewport) },
-            render_target: chart_onto,
-            ..Default::default()
-        });
-        clear_background(BLACK);
-        draw_background(*res.background, ui.viewport);
-        pop_camera_state();
-
-        let chart_target_vp = if res.chart_target.is_some() {
-            let vp = res.camera.viewport.unwrap();
-            Some((vp.0 - ui.viewport.0, vp.1 - ui.viewport.1, vp.2, vp.3))
+        // Keep ordinary gameplay on the direct path, independent of the MSAA
+        // preference. MSAA is only useful here when a post-processing effect
+        // needs a source texture; routing a plain chart through the offscreen
+        // resolve path can leave stale frame contents on some mobile/desktop
+        // backends, making hit particles appear to feed back into the screen.
+        let direct_chart = res.no_effect || (self.effects.is_empty() && self.chart.extra.effects.is_empty());
+        let chart_target = if direct_chart { res.chart_target.take() } else { None };
+        let no_effect = if direct_chart {
+            Some(std::mem::replace(&mut res.no_effect, true))
         } else {
-            res.camera.viewport
+            None
         };
-        self.gl.quad_gl.render_pass(chart_onto.map(|it| it.render_pass));
-        self.gl.quad_gl.viewport(chart_target_vp);
+        let msaa = res.config.sample_count > 1;
+        let chart_onto = if direct_chart {
+            None
+        } else {
+            res.chart_target
+                .as_ref()
+                .map(|target| if msaa { target.input() } else { target.output() })
+        };
+        let chart_camera = Camera2D {
+            target: res.camera.target,
+            offset: res.camera.offset,
+            rotation: res.camera.rotation,
+            zoom: res.camera.zoom,
+            viewport: if direct_chart { res.camera.viewport } else { None },
+            render_target: chart_onto.clone().or_else(|| scene_target.clone()),
+        };
+        set_camera(&chart_camera);
+        clear_background(BLACK);
+        draw_background(res.background.clone().into_inner(), ui.viewport);
 
         let h = 1. / res.aspect_ratio;
 
         draw_rectangle(-1., -h, 2., h * 2., Color::new(0., 0., 0., res.alpha * res.info.background_dim));
 
         self.chart.render(ui, res);
-
-        self.gl.quad_gl.render_pass(
-            res.chart_target
-                .as_ref()
-                .map(|it| it.output().render_pass)
-                .or_else(|| res.camera.render_pass()),
-        );
+        if let Some(no_effect) = no_effect {
+            res.no_effect = no_effect;
+            res.chart_target = chart_target;
+        } else if let Some(target) = &res.chart_target {
+            set_camera(&Camera2D {
+                target: res.camera.target,
+                offset: res.camera.offset,
+                rotation: res.camera.rotation,
+                zoom: res.camera.zoom,
+                viewport: None,
+                render_target: Some(target.output()),
+            });
+        }
 
         self.bad_notes.retain(|dummy| dummy.render(res));
         let t = tm.real_time();
@@ -2411,42 +2517,41 @@ impl Scene for GameScene {
         if res.config.particle {
             res.emitter.draw(dt);
         }
-        self.ui(ui, tm)?;
-        self.render_lyrics(ui, self.res.time);
-        self.overlay_ui(ui, tm)?;
 
         if self.mode == GameMode::TweakOffset {
             push_camera_state();
             self.gl.quad_gl.viewport(None);
             set_camera(&Camera2D {
                 zoom: vec2(1., -screen_aspect()),
-                render_target: self.res.chart_target.as_ref().map(|it| it.output()).or(self.res.camera.render_target),
+                render_target: self
+                    .res
+                    .chart_target
+                    .as_ref()
+                    .map(|it| it.output())
+                    .or(self.res.camera.render_target.clone()),
                 ..Default::default()
             });
             self.tweak_offset(ui, Self::interactive(&self.res, &self.state));
             pop_camera_state();
         }
 
-        if !self.res.no_effect && !self.effects.is_empty() {
-            push_camera_state();
-            set_camera(&Camera2D {
-                zoom: vec2(1., asp),
-                ..Default::default()
-            });
-            for e in &self.effects {
-                e.render(&mut self.res);
-            }
-            pop_camera_state();
-        }
-        if msaa || !self.res.no_effect {
-            // render the texture onto screen
-            if let Some(target) = &self.res.chart_target {
-                self.gl.flush();
+        if !direct_chart {
+            if !self.res.no_effect && !self.effects.is_empty() {
                 push_camera_state();
-                self.gl.quad_gl.viewport(None);
                 set_camera(&Camera2D {
                     zoom: vec2(1., asp),
-                    render_target: self.res.camera.render_target,
+                    ..Default::default()
+                });
+                for effect in &self.effects {
+                    effect.render(&mut self.res);
+                }
+                pop_camera_state();
+            }
+            if let Some(target) = &self.res.chart_target {
+                self.gl.flush();
+                set_camera(&Camera2D {
+                    zoom: vec2(1., asp),
+                    render_target: self.res.camera.render_target.clone(),
                     viewport: Some(ui.viewport),
                     ..Default::default()
                 });
@@ -2460,9 +2565,18 @@ impl Scene for GameScene {
                         ..Default::default()
                     },
                 );
-                pop_camera_state();
             }
         }
+
+        // Keep the HUD outside the chart render target and post-processing
+        // chain. Otherwise hit effects can tint the UI, and the UI itself is
+        // fed back into the next frame's render-target texture.
+        let mut hud_camera = ui.camera();
+        hud_camera.render_target = scene_target;
+        set_camera(&hud_camera);
+        self.ui(ui, tm)?;
+        self.render_lyrics(ui, self.res.time);
+        self.overlay_ui(ui, tm)?;
 
         if self.mode == GameMode::OffsetTrial && matches!(self.state, State::Ending) {
             push_camera_state();
@@ -2517,6 +2631,11 @@ impl Scene for GameScene {
             self.should_exit = true;
         }
         if self.should_exit || self.next_scene.is_some() {
+            // 离开游玩界面时隐藏副屏下半部分；结算界面属于游玩的一部分，保留最终成绩
+            let keep_stats = matches!(self.next_scene.as_ref(), Some(NextScene::Overlay(_)));
+            if self.should_exit || !keep_stats {
+                crate::secondary::publish_gameplay(None);
+            }
             #[cfg(target_os = "windows")]
             windows_ime::enable();
         }

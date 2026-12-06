@@ -1,7 +1,12 @@
 prpr_l10n::tl_file!("dialog");
 
 use super::{DRectButton, RectButton, Scroll, Ui};
-use crate::{core::BOLD_FONT, ext::{RectExt, semi_white}, gamepad, scene::show_message};
+use crate::{
+    core::BOLD_FONT,
+    ext::{semi_white, RectExt},
+    gamepad,
+    scene::show_message,
+};
 use anyhow::Error;
 use macroquad::prelude::*;
 
@@ -71,7 +76,7 @@ impl Dialog {
             buttons: vec![tl!("error-copy").to_string(), tl!("ok").to_string()],
             listener: Some(Box::new(move |_dialog, pos| {
                 if pos == 0 {
-                    unsafe { get_internal_gl() }.quad_context.clipboard_set(&error);
+                    miniquad::window::clipboard_set(&error);
                     show_message(tl!("error-copied")).ok();
                 }
                 false
@@ -171,20 +176,20 @@ impl Dialog {
                     _ => None,
                 }
             }
-            3 => {
-                match btn {
-                    'B' => Some(0),
-                    'Y' => Some(1),
-                    'X' => Some(2),
-                    _ => None,
-                }
-            }
+            3 => match btn {
+                'B' => Some(0),
+                'Y' => Some(1),
+                'X' => Some(2),
+                _ => None,
+            },
             _ => None,
         }
     }
 
     pub fn handle_gamepad_button(&mut self, btn: char) -> bool {
-        if !self.should_show_gamepad_hint() { return false; }
+        if !self.should_show_gamepad_hint() {
+            return false;
+        }
         if let Some(idx) = self.gamepad_index_for(btn) {
             self.invoke_listener(idx)
         } else {

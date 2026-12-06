@@ -88,13 +88,11 @@ impl PerfMonitor {
     #[cfg(not(target_arch = "wasm32"))]
     fn refresh_system(&mut self, now: f64) {
         // CPU：需要两次采样才能得到使用率
-        self.system
-            .refresh_cpu_specifics(CpuRefreshKind::everything());
+        self.system.refresh_cpu_specifics(CpuRefreshKind::everything());
         self.cpu_usage = self.system.global_cpu_usage() as f32;
 
         // 内存
-        self.system
-            .refresh_memory_specifics(MemoryRefreshKind::everything());
+        self.system.refresh_memory_specifics(MemoryRefreshKind::everything());
         let total = self.system.total_memory() as f64;
         let used = self.system.used_memory() as f64;
         self.mem_usage = if total > 0. { (used / total * 100.) as f32 } else { 0. };
@@ -171,11 +169,7 @@ mod pdh {
     }
 
     extern "system" {
-        pub fn PdhOpenQueryW(
-            sz_data_source: *const u16,
-            dw_user_data: usize,
-            ph_query: *mut PdhHQuery,
-        ) -> PdhStatus;
+        pub fn PdhOpenQueryW(sz_data_source: *const u16, dw_user_data: usize, ph_query: *mut PdhHQuery) -> PdhStatus;
         pub fn PdhAddEnglishCounterW(
             h_query: PdhHQuery,
             sz_full_counter_path: *const u16,
@@ -247,25 +241,14 @@ impl GpuPdhMonitor {
             // 通配符计数器：获取所有实例的值，取最大值
             let mut buf_size: u32 = 0;
             let mut item_count: u32 = 0;
-            let status = PdhGetFormattedCounterArrayW(
-                self.counter,
-                PDH_FMT_DOUBLE,
-                &mut buf_size,
-                &mut item_count,
-                std::ptr::null_mut(),
-            );
+            let status = PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut buf_size, &mut item_count, std::ptr::null_mut());
             if status != PDH_MORE_DATA || buf_size == 0 {
                 return 0.0;
             }
 
             let mut buf = vec![0u8; buf_size as usize];
-            let status = PdhGetFormattedCounterArrayW(
-                self.counter,
-                PDH_FMT_DOUBLE,
-                &mut buf_size,
-                &mut item_count,
-                buf.as_mut_ptr() as *mut std::ffi::c_void,
-            );
+            let status =
+                PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut buf_size, &mut item_count, buf.as_mut_ptr() as *mut std::ffi::c_void);
             if status != ERROR_SUCCESS || item_count == 0 {
                 return 0.0;
             }

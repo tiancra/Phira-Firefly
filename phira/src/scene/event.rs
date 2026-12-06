@@ -203,6 +203,13 @@ impl Scene for EventScene {
     }
 
     fn touch(&mut self, tm: &mut TimeManager, touch: &Touch) -> Result<bool> {
+        if touch.id != crate::agent::SIMULATED_TOUCH_ID {
+            match crate::agent::with_shared_agent(|agent, _| agent.handle_touch(touch, tm.real_time() as f32)) {
+                crate::agent::AgentTouchDisposition::KeepForAgent => return Ok(false),
+                crate::agent::AgentTouchDisposition::Consume => return Ok(true),
+                crate::agent::AgentTouchDisposition::PassToPage => {}
+            }
+        }
         let t = tm.now() as f32;
         let rt = tm.real_time() as f32;
 
@@ -285,6 +292,14 @@ impl Scene for EventScene {
     }
 
     fn update(&mut self, tm: &mut TimeManager) -> Result<()> {
+        let page = crate::agent::with_shared_agent(|agent, runner| {
+            agent.update(tm.real_time() as f32);
+            runner.update(agent, tm);
+            agent.take_navigation()
+        });
+        if let Some(page) = page {
+            crate::agent::with_shared_agent(|agent, _| agent.complete_navigation(&page, Err("此预览界面暂不支持直接跳转游戏页面。".into())));
+        }
         let t = tm.now() as f32;
 
         self.scroll.update(t);
@@ -373,6 +388,7 @@ impl Scene for EventScene {
     }
 
     fn render(&mut self, tm: &mut TimeManager, ui: &mut Ui) -> Result<()> {
+        ui.set_text_capture(crate::agent::with_shared_agent(|agent, _| agent.open), 1.);
         set_camera(&ui.camera());
         let t = tm.now() as f32;
         let rt = tm.real_time() as f32;
@@ -384,7 +400,7 @@ impl Scene for EventScene {
         let p = 1. - (self.scroll.y_scroller.offset / 0.4).clamp(0., 1.);
 
         let r = ui.back_rect();
-        ui.fill_rect(r, (*self.icons.back, r, ScaleType::Fit, semi_white(p)));
+        ui.fill_rect(r, (self.icons.back.clone().into_inner(), r, ScaleType::Fit, semi_white(p)));
         self.btn_back.set(ui, r);
 
         ui.fill_rect(ui.screen_rect(), semi_black((self.scroll.y_scroller.offset / 0.3).min(1.) * 0.7));
@@ -471,7 +487,7 @@ impl Scene for EventScene {
                         let w = w + 0.01 + ir.w;
                         ir.x += (ir.w - w) / 2.;
                         text.pos(ir.right() + 0.01, ct.y).draw();
-                        ui.fill_rect(ir, (*self.icons.ldb, ir, ScaleType::Fit));
+                        ui.fill_rect(ir, (self.icons.ldb.clone().into_inner(), ir, ScaleType::Fit));
                     }
                 } else {
                     draw(tl!("btn-join"), bc);
@@ -540,6 +556,29 @@ impl Scene for EventScene {
 
         if self.loading() {
             ui.full_loading_simple(t);
+        }
+
+        let current_page = format!("活动预览：{}", self.event.name);
+        let page_text = ui.take_captured_text();
+        ui.set_text_capture(false, 1.);
+        let agent_save = {
+            let data = crate::get_data_mut();
+            let mut private_context = if crate::agent::with_shared_agent(|agent, _| agent.open) {
+                crate::agent::private_context(data)
+            } else {
+                serde_json::Value::Null
+            };
+            if crate::agent::with_shared_agent(|agent, _| agent.open) {
+                private_context["page_content"] = crate::agent::page_snapshot(&current_page, page_text, prpr::ui::get_focus_targets(), ui.top, 1.);
+            }
+            ui.discard_touch(crate::agent::SIMULATED_TOUCH_ID);
+            crate::agent::with_shared_agent(|agent, _| {
+                agent.render(ui, &mut data.agent, &mut data.config, &current_page, &private_context, &mut data.charts)
+            });
+            crate::agent::with_shared_agent(|agent, _| agent.take_needs_save())
+        };
+        if agent_save {
+            crate::save_data()?;
         }
 
         Ok(())

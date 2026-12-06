@@ -206,10 +206,21 @@ impl Page for EventPage {
                 self.btn_down.set(ui, Rect::new(0., d, 0., 0.).feather(s));
                 self.index = (self.scroll.y_scroller.offset / (ui.top * 2.)).round() as usize;
                 ui.with(Rotation2::new(std::f32::consts::FRAC_PI_2).into(), |ui| {
-                    ui.fill_rect(r, (*self.icons.back, r, ScaleType::CropCenter, semi_white(if self.index == 0 { 0.3 } else { 1. })));
+                    ui.fill_rect(
+                        r,
+                        (self.icons.back.clone().into_inner(), r, ScaleType::CropCenter, semi_white(if self.index == 0 { 0.3 } else { 1. })),
+                    );
                 });
                 ui.with(Rotation2::new(-std::f32::consts::FRAC_PI_2).into(), |ui| {
-                    ui.fill_rect(r, (*self.icons.back, r, ScaleType::CropCenter, semi_white(if self.index + 1 >= events.len() { 0.3 } else { 1. })));
+                    ui.fill_rect(
+                        r,
+                        (
+                            self.icons.back.clone().into_inner(),
+                            r,
+                            ScaleType::CropCenter,
+                            semi_white(if self.index + 1 >= events.len() { 0.3 } else { 1. }),
+                        ),
+                    );
                 });
                 if events.is_empty() {
                     ui.text(ttl!("list-empty")).anchor(0.5, 0.5).no_baseline().size(1.4).draw();
@@ -227,18 +238,28 @@ impl Page for EventPage {
                 ui.fill_path(&br.feather(-0.004).rounded(0.02), Color::new(1.0, 0.58, 0.706, 0.14));
                 ui.text("\u{2190}")
                     .pos(br.center().x, br.center().y)
-                    .anchor(0.5, 0.5).no_baseline().size(0.5)
-                    .color(accent).draw();
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
                 let title_x = br.right() + 0.04;
                 let title_y = bar_y + HDR_H * 0.38;
-                let title = ui.text("Event")
+                let title = ui
+                    .text("Event")
                     .pos(title_x, title_y)
-                    .anchor(0., 0.5).no_baseline().size(0.9)
-                    .color(cream).draw();
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.9)
+                    .color(cream)
+                    .draw();
                 ui.text("\u{2665}")
                     .pos(title.right() + 0.028, title.center().y)
-                    .anchor(0., 0.5).no_baseline().size(0.5)
-                    .color(accent).draw();
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
                 ui.fill_path(&Rect::new(title_x, bar_y + HDR_H - 0.014, 0.13, 0.006).rounded(0.003), accent);
             });
         }

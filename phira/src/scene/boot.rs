@@ -1,5 +1,5 @@
-use super::{MainScene, OnboardingScene};
 use super::onboarding::PENDING_MAIN;
+use super::{MainScene, OnboardingScene};
 use crate::get_data;
 use anyhow::Result;
 use macroquad::prelude::*;
@@ -226,16 +226,9 @@ fn gamepad_available() -> bool {
     }
 }
 
-/// 渲染器：按当前实际使用的后端检测（wgpu 或 macroquad/OpenGL）。
+/// Miniquad 已经创建窗口和当前平台渲染器；进入此界面即代表渲染器可用。
 fn renderer_ok() -> bool {
-    let mgr = prpr::render_backend::RenderBackendManager::global().lock().unwrap();
-    if mgr.use_wgpu() {
-        // 配置要求 wgpu：后端实例已创建才算通过
-        mgr.wgpu_backend().is_some()
-    } else {
-        // macroquad/OpenGL 后端：当前场景能正常渲染即已初始化
-        true
-    }
+    true
 }
 
 /// 音频：检测默认输出设备与音频系统（sasa 已在 UI_AUDIO 初始化；不播放测试声）。
@@ -264,8 +257,7 @@ fn storage_space_ok() -> bool {
         let wide: Vec<u16> = cwd.as_os_str().encode_wide().chain(Some(0)).collect();
         let space_ok = unsafe {
             let mut avail: u64 = 0;
-            GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, std::ptr::null_mut(), std::ptr::null_mut()) != 0
-                && avail >= 100 * 1024 * 1024
+            GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, std::ptr::null_mut(), std::ptr::null_mut()) != 0 && avail >= 100 * 1024 * 1024
         };
         space_ok
     }
@@ -356,9 +348,15 @@ async fn load_manifest() -> Result<(Vec<String>, u64)> {
 /// 缓存是否仍然有效：清单未变，且各文件大小/修改时间未变（移动平台仅按清单长度判定）。
 /// 有效 → 沿用上次 GOOD 结果，跳过重新校验；无效 → 需要重新完整校验。
 fn files_cache_valid_sync(manifest: &[String], manifest_len: u64) -> bool {
-    let Ok(cache_path) = files_cache_path() else { return false; };
-    let Ok(text) = std::fs::read_to_string(cache_path) else { return false; };
-    let Ok(cache) = serde_json::from_str::<FilesCache>(&text) else { return false; };
+    let Ok(cache_path) = files_cache_path() else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(cache_path) else {
+        return false;
+    };
+    let Ok(cache) = serde_json::from_str::<FilesCache>(&text) else {
+        return false;
+    };
     if cache.manifest_len != manifest_len || cache.files.len() != manifest.len() {
         return false;
     }
@@ -390,13 +388,12 @@ fn files_cache_valid_sync(manifest: &[String], manifest_len: u64) -> bool {
 }
 
 fn write_files_cache(manifest_len: u64, sigs: Vec<(String, u64, Option<u64>)>) {
-    let Ok(cache_path) = files_cache_path() else { return; };
+    let Ok(cache_path) = files_cache_path() else {
+        return;
+    };
     let cache = FilesCache {
         manifest_len,
-        files: sigs
-            .into_iter()
-            .map(|(path, len, modified)| FileSig { path, len, modified })
-            .collect(),
+        files: sigs.into_iter().map(|(path, len, modified)| FileSig { path, len, modified }).collect(),
     };
     if let Ok(json) = serde_json::to_string(&cache) {
         let _ = std::fs::write(cache_path, json);
@@ -666,15 +663,11 @@ impl PostRun {
             }
             FileCore | FileFont | FileAudio | FileData => {
                 let hit = match kind {
-                    FileCore => Self::manifest_has(self.manifest.as_deref(), |p| {
-                        p.ends_with(".png") || p.ends_with(".jpg") || p.ends_with(".jpeg")
-                    }),
+                    FileCore => Self::manifest_has(self.manifest.as_deref(), |p| p.ends_with(".png") || p.ends_with(".jpg") || p.ends_with(".jpeg")),
                     FileFont => Self::manifest_has(self.manifest.as_deref(), |p| {
                         p.ends_with(".ttf") || p.ends_with(".otf") || p.ends_with(".ttc") || p.ends_with(".woff2")
                     }),
-                    FileAudio => Self::manifest_has(self.manifest.as_deref(), |p| {
-                        p.ends_with(".mp3") || p.ends_with(".ogg") || p.ends_with(".wav")
-                    }),
+                    FileAudio => Self::manifest_has(self.manifest.as_deref(), |p| p.ends_with(".mp3") || p.ends_with(".ogg") || p.ends_with(".wav")),
                     FileData => Self::manifest_has(self.manifest.as_deref(), |p| {
                         p.contains("charts") || p.contains("music") || p.ends_with(".phs") || p.ends_with(".pec")
                     }),
@@ -748,8 +741,7 @@ impl PostRun {
                     match result {
                         Some(ok) => {
                             if now - self.phase_start >= CHECK_DURATION {
-                                self.items[self.cursor].status =
-                                    if ok { PostStatus::Good } else { PostStatus::Bad };
+                                self.items[self.cursor].status = if ok { PostStatus::Good } else { PostStatus::Bad };
                                 self.failed |= !ok;
                                 self.advance(now);
                             }
@@ -1020,7 +1012,7 @@ impl BootScene {
         let rh = size / aspect;
         let r = Rect::new(-rw / 2., -rh / 2., rw, rh);
         ui.alpha(alpha, |ui| {
-            ui.fill_rect(r, (**tex, r, ScaleType::Fit));
+            ui.fill_rect(r, (tex.clone().into_inner(), r, ScaleType::Fit));
         });
     }
 
@@ -1199,7 +1191,7 @@ impl Scene for BootScene {
             let enter_p = ((elapsed - (BOOT_READY - BOOT_FADE_IN)) / BOOT_FADE_IN).clamp(0., 1.);
             let bg_alpha = if self.clicked { 1.0 } else { out_sine(enter_p) };
             ui.alpha(bg_alpha, |ui| {
-                ui.fill_rect(screen, (*self.background, screen));
+                ui.fill_rect(screen, (self.background.clone().into_inner(), screen));
             });
 
             // 遮罩 / boot / 文字

@@ -4,6 +4,7 @@ prpr_l10n::tl_file!("common" ttl crate::);
 #[cfg(closed)]
 mod inner;
 
+mod agent;
 mod anim;
 mod charts_view;
 mod client;
@@ -25,6 +26,8 @@ mod rate;
 pub mod render_worker;
 mod resource;
 mod scene;
+#[cfg(target_os = "windows")]
+mod secondary_display;
 mod tabs;
 mod tags;
 mod theme;
@@ -229,6 +232,22 @@ async fn load_crash_font() -> Option<macroquad::text::Font> {
 
 async fn the_main() -> Result<()> {
     log::register();
+    #[cfg(target_os = "android")]
+    {
+        // reqwest 0.13 uses rustls-platform-verifier 0.7, while miniquad
+        // initializes its own 0.6 copy. Each crate version has separate
+        // global state, so initialize the reqwest verifier explicitly.
+        use anyhow::Context as _;
+        use jni::{objects::JObject, vm::JavaVM};
+
+        JavaVM::singleton()
+            .context("Android Java VM 尚未初始化")?
+            .attach_current_thread(|env: &mut jni::Env<'_>| -> jni::errors::Result<()> {
+                let context = unsafe { JObject::from_raw(env, ndk_context::android_context().context() as _) };
+                rustls_platform_verifier::android::init_with_env(env, context)
+            })
+            .context("初始化 Android TLS 证书验证器失败")?;
+    }
     #[cfg(target_env = "ohos")]
     {
         *DATA_PATH.lock().unwrap() = Some("/data/storage/el2/base".to_owned());
@@ -271,14 +290,12 @@ async fn the_main() -> Result<()> {
         error!(?err, "failed to start web song-select server");
     }
 
-    // 初始化渲染后端（wgpu/Vulkan 或 OpenGL 兜底）
-    let selected_backend = get_data().config.render_backend;
-    prpr::render_backend::init_render_backend(selected_backend);
+    #[cfg(target_os = "windows")]
+    secondary_display::init();
 
     #[cfg(target_os = "windows")]
     {
         macroquad::window::set_fullscreen(get_data().config.fullscreen_mode);
-        prpr::set_swap_interval(if get_data().config.vsync { 1 } else { 0 });
     }
 
     let rx = {
@@ -293,10 +310,7 @@ async fn the_main() -> Result<()> {
         rx
     };
 
-    unsafe { get_internal_gl() }
-        .quad_context
-        .display_mut()
-        .set_pause_resume_listener(on_pause_resume);
+    // Miniquad's selected backend no longer exposes a mutable Display hook.
 
     if let Some(me) = &get_data().me {
         anti_addiction_action("startup", Some(format!("phira-{}", me.id)));
@@ -316,7 +330,7 @@ async fn the_main() -> Result<()> {
             error!("failed to load crash logo via load_texture: {}", e);
             match load_file("crashlogo.png").await {
                 Ok(bytes) => {
-                    let image = Image::from_file_with_format(&bytes, Some(ImageFormat::Png));
+                    let image = Image::from_file_with_format(&bytes, Some(ImageFormat::Png))?;
                     info!("crash logo loaded via load_file: {}x{}", image.width, image.height);
                     Some(Texture2D::from_image(&image))
                 }
@@ -429,9 +443,9 @@ async fn the_main() -> Result<()> {
     let mut fps_time = -1;
 
     const FPS_BUF_SIZE: usize = 60;
-    let mut fps_times = VecDeque::<f32>::with_capacity(FPS_BUF_SIZE);
-    let mut last_frame_start = f32::NAN;
-    let mut fps_time_sum = 0.;
+    let mut fps_times = VecDeque::<f64>::with_capacity(FPS_BUF_SIZE);
+    let mut last_frame_start = f64::NAN;
+    let mut fps_time_sum = 0.0f64;
 
     let mut exit_time = f64::INFINITY;
     let mut crashed = false;
@@ -443,11 +457,13 @@ async fn the_main() -> Result<()> {
             if fps_times.len() == FPS_BUF_SIZE {
                 fps_time_sum -= fps_times.pop_front().unwrap();
             }
-            let frame_time = frame_start as f32 - last_frame_start;
+            // Subtract in f64 before storing the delta. Casting the absolute
+            // process uptime to f32 loses millisecond precision after long runs.
+            let frame_time = frame_start - last_frame_start;
             fps_times.push_back(frame_time);
             fps_time_sum += frame_time;
         }
-        last_frame_start = frame_start as f32;
+        last_frame_start = frame_start;
 
         if crashed {
             // 先恢复默认渲染状态，避免崩溃残留的 FBO/相机/视口把黑屏与崩溃界面渲染到离屏纹理（Android 白屏根因）
@@ -458,7 +474,7 @@ async fn the_main() -> Result<()> {
                 clear_background(BLACK);
             } else {
                 // 再显示白色崩溃界面
-                crash::render_crash_screen(crash_logo, crash_font);
+                crash::render_crash_screen(crash_logo.clone(), crash_font.clone());
             }
             next_frame().await;
             continue;
@@ -480,9 +496,10 @@ async fn the_main() -> Result<()> {
         let frame_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<()> {
             let m = main.as_mut().unwrap();
             // 每帧同步日志叠加层开关（log.rs 的 render_overlay 读取该原子量）
-            prpr::log::LOG_OVERLAY_ENABLED
-                .store(get_data().config.log_overlay, std::sync::atomic::Ordering::Relaxed);
+            prpr::log::LOG_OVERLAY_ENABLED.store(get_data().config.log_overlay, std::sync::atomic::Ordering::Relaxed);
             m.update()?;
+            #[cfg(target_os = "windows")]
+            secondary_display::tick();
             // 外部网页：同步当前游玩状态（谱面名 + Perfect/Good/Bad/Miss）
             web_select::update_status(m.scenes.last().and_then(|it| it.external_status()));
             // 外部网页点歌：仅在非游玩界面时进入谱面预览
@@ -530,10 +547,11 @@ async fn the_main() -> Result<()> {
                 crash::capture_panic(payload);
                 crash_logo = load_texture("crashlogo.png").await.ok();
                 if crash_logo.is_none() {
-                    crash_logo = load_file("crashlogo.png").await.ok().map(|bytes| {
-                        let image = Image::from_file_with_format(&bytes, Some(ImageFormat::Png));
-                        Texture2D::from_image(&image)
-                    });
+                    crash_logo = load_file("crashlogo.png")
+                        .await
+                        .ok()
+                        .and_then(|bytes| Image::from_file_with_format(&bytes, Some(ImageFormat::Png)).ok())
+                        .map(|image| Texture2D::from_image(&image));
                 }
                 // 优先复用启动时已加载的崩溃字体（其图集在崩溃前已正常上传 GPU）。
                 // 仅当其为空时才重新加载，避免崩溃后 load_file 失败回退到可能失效的默认位图字体。
@@ -600,15 +618,17 @@ async fn the_main() -> Result<()> {
             if fps_now != fps_time {
                 fps_time = fps_now;
                 if fps_times.len() == FPS_BUF_SIZE {
-                    let actual_fps = 1. / (fps_time_sum / FPS_BUF_SIZE as f32);
-                    let current_fps = 1. / (t - frame_start);
-                    info!("FPS {} (capped at {})", current_fps as u32, actual_fps as u32);
+                    let average_fps = 1.0 / (fps_time_sum / FPS_BUF_SIZE as f64);
+                    let current_fps = 1.0 / (t - frame_start).max(f64::EPSILON);
+                    info!("FPS {} (60-frame avg {})", current_fps as u32, average_fps as u32);
                 }
             }
         }
 
         next_frame().await;
     }
+    #[cfg(target_os = "windows")]
+    secondary_display::shutdown();
     Ok(())
 }
 
@@ -641,6 +661,25 @@ fn load_icon_from_png() -> Option<miniquad::conf::Icon> {
 fn build_global_window_conf() -> Conf {
     let mut conf = build_conf();
     conf.window_title = "Phira-Firefly".to_owned();
+    let (render_backend, vsync) = dir::root()
+        .ok()
+        .and_then(|root| std::fs::read_to_string(std::path::Path::new(&root).join("data.json")).ok())
+        .and_then(|json| serde_json::from_str::<Data>(&json).ok())
+        .map(|data| (data.config.render_backend, data.config.vsync))
+        .unwrap_or_default();
+    conf.platform.swap_interval = Some(if vsync { 1 } else { 0 });
+    let is_render_worker = std::env::args().nth(1).as_deref() == Some("render");
+    let use_vulkan = !is_render_worker
+        && cfg!(all(any(target_os = "windows", target_os = "linux"), not(target_env = "ohos")))
+        && render_backend == prpr::config::RenderBackend::Vulkan;
+    conf.platform.rendering_backend = if use_vulkan {
+        miniquad::conf::RenderingBackend::Vulkan
+    } else {
+        miniquad::conf::RenderingBackend::OpenGl
+    };
+    if is_render_worker {
+        eprintln!("[render_worker] graphics backend: {}", if use_vulkan { "Vulkan" } else { "OpenGL" });
+    }
     conf.icon = load_icon_from_png().or_else(|| {
         Some(miniquad::conf::Icon {
             small: *include_bytes!("../icon/small"),
@@ -659,7 +698,7 @@ fn build_global_window_conf() -> Conf {
     }
 
     for arg in std::env::args().skip(1) {
-        if let Some(v) = arg.strip_prefix("--weight=") {
+        if let Some(v) = arg.strip_prefix("--width=").or_else(|| arg.strip_prefix("--weight=")) {
             if let Ok(w) = v.parse::<i32>() {
                 conf.window_width = w;
             }
@@ -681,10 +720,7 @@ pub extern "C" fn quad_main() {
     if std::env::args().nth(1).as_deref() == Some("render") {
         // Initialize tokio runtime for spawn_blocking used by file system
         // Use current-thread to avoid thread-local (PGR_FONT/BOLD_FONT) migration
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let _guard = rt.enter();
 
         let mut conf = build_global_window_conf();
@@ -693,16 +729,25 @@ pub extern "C" fn quad_main() {
         // creation uses WS_VISIBLE, which would show the render window and steal
         // focus from the game even in headless mode.
         conf.fullscreen = false;
-        conf.window_width = 1920;
-        conf.window_height = 1080;
-        macroquad::Window::from_config(conf, async {
+        macroquad::Window::from_config(conf, async move {
             prpr::core::init_assets();
             if let Err(err) = render_worker::run().await {
                 eprintln!("render worker error: {err:?}");
+                // Macroquad/miniquad's thread-local GL context panics while
+                // being dropped after headless rendering. This worker is an
+                // isolated child process, so terminate after all output pipes
+                // have been flushed instead of unwinding through that context.
+                std::io::Write::flush(&mut std::io::stdout()).ok();
                 std::process::exit(1);
             }
+            std::io::Write::flush(&mut std::io::stdout()).ok();
             std::process::exit(0);
         });
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    if secondary_display::is_child() {
+        secondary_display::run_child();
         return;
     }
     macroquad::Window::from_config(build_global_window_conf(), async {
@@ -713,10 +758,11 @@ pub extern "C" fn quad_main() {
             // 尝试加载崩溃界面资源
             let mut crash_logo = load_texture("crashlogo.png").await.ok();
             if crash_logo.is_none() {
-                crash_logo = load_file("crashlogo.png").await.ok().map(|bytes| {
-                    let image = Image::from_file_with_format(&bytes, Some(ImageFormat::Png));
-                    Texture2D::from_image(&image)
-                });
+                crash_logo = load_file("crashlogo.png")
+                    .await
+                    .ok()
+                    .and_then(|bytes| Image::from_file_with_format(&bytes, Some(ImageFormat::Png)).ok())
+                    .map(|image| Texture2D::from_image(&image));
             }
             let crash_font = load_crash_font().await;
 
@@ -728,7 +774,7 @@ pub extern "C" fn quad_main() {
                 if elapsed < 1.5 {
                     clear_background(BLACK);
                 } else {
-                    crash::render_crash_screen(crash_logo, crash_font);
+                    crash::render_crash_screen(crash_logo.clone(), crash_font.clone());
                 }
                 next_frame().await;
             }

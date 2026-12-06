@@ -214,12 +214,7 @@ where
             Level::ERROR => OverlayLevel::Error,
         };
 
-        let mut text = format!(
-            "{} {:>5} {}: ",
-            chrono::Local::now().format("%H:%M:%S%.3f"),
-            level.label(),
-            target,
-        );
+        let mut text = format!("{} {:>5} {}: ", chrono::Local::now().format("%H:%M:%S%.3f"), level.label(), target,);
         if let Some(message) = &v.message {
             text += message;
         }
@@ -248,11 +243,7 @@ pub fn register() {
     } else {
         EnvFilter::try_new("hyper=info,rustls=info,debug").unwrap()
     };
-    tracing_subscriber::registry()
-        .with(CustomLayer)
-        .with(OverlayLayer)
-        .with(filter)
-        .init();
+    tracing_subscriber::registry().with(CustomLayer).with(OverlayLayer).with(filter).init();
 }
 
 /// 渲染游戏内日志叠加层：全窗口半透明黑底铺底，日志从上到下排列（旧→新），

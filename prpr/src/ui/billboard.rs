@@ -172,7 +172,8 @@ impl BillBoard {
             tx.ui.fill_rect(r, Color::new(1., 1., 1., 0.4));
             if let Some(icons) = self.icons.as_ref() {
                 let r = r.feather(-0.02);
-                tx.ui.fill_rect(r, (*icons[msg.kind.clone() as u8 as usize], r, ScaleType::Fit));
+                tx.ui
+                    .fill_rect(r, (icons[msg.kind.clone() as u8 as usize].clone().into_inner(), r, ScaleType::Fit));
             }
             tx.draw();
             true
@@ -258,16 +259,13 @@ impl BillBoard {
 
             if t < msg.end_time {
                 let remaining = 1. - (t - msg.time) / (msg.end_time - msg.time);
-                ui.fill_rect(
-                    Rect::new(nr.x, nr.bottom() - 0.004, nr.w * remaining, 0.004),
-                    Color::new(1., 1., 1., 0.25),
-                );
+                ui.fill_rect(Rect::new(nr.x, nr.bottom() - 0.004, nr.w * remaining, 0.004), Color::new(1., 1., 1., 0.25));
             }
 
             let icon_x = nr.x + ACCENT_W + PD;
             let icon_r = Rect::new(icon_x, nr.y + PD, icon_size, icon_size);
             if let Some(icons) = self.icons.as_ref() {
-                ui.fill_rect(icon_r, (*icons[msg.kind.clone() as u8 as usize], icon_r, ScaleType::Fit));
+                ui.fill_rect(icon_r, (icons[msg.kind.clone() as u8 as usize].clone().into_inner(), icon_r, ScaleType::Fit));
             } else {
                 ui.fill_rect(icon_r.feather(-icon_size * 0.3), accent_color);
             }

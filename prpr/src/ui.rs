@@ -1,4 +1,4 @@
-﻿//! UI utilities.
+//! UI utilities.
 prpr_l10n::tl_file!("scene" ttl);
 mod billboard;
 pub use billboard::{BillBoard, Message, MessageHandle, MessageKind};
@@ -49,6 +49,13 @@ use std::{
     ops::Range,
     sync::atomic::{AtomicBool, Ordering},
 };
+
+pub fn submit_ui_geometry(vertices: &[Vertex], indices: &[u16], texture: Option<Texture2D>) {
+    let gl = unsafe { get_internal_gl() }.quad_gl;
+    gl.texture(texture.as_ref());
+    gl.draw_mode(DrawMode::Triangles);
+    gl.geometry(vertices, indices);
+}
 
 pub static PREFER_REDUCED_MOTION: AtomicBool = AtomicBool::new(false);
 
@@ -139,10 +146,7 @@ impl<T: Shading> VertexBuilder<T> {
     }
 
     pub fn commit(&self) {
-        let gl = unsafe { get_internal_gl() }.quad_gl;
-        gl.texture(self.shading.texture());
-        gl.draw_mode(DrawMode::Triangles);
-        gl.geometry(&self.vertices, &self.indices);
+        submit_ui_geometry(&self.vertices, &self.indices, self.shading.texture());
     }
 }
 
@@ -171,7 +175,11 @@ impl Default for RectButton {
 
 impl RectButton {
     pub fn new() -> Self {
-        Self { pts: None, global_rect: None, id: None }
+        Self {
+            pts: None,
+            global_rect: None,
+            id: None,
+        }
     }
 
     pub fn touching(&self) -> bool {
@@ -643,7 +651,11 @@ pub fn get_focus_targets() -> Vec<FocusTarget> {
 
 pub fn register_focus_target(rect: Rect, focus_type: FocusType, id: impl Into<String>) {
     FOCUS_TARGETS.with(|it| {
-        it.borrow_mut().push(FocusTarget { rect, focus_type, id: id.into() });
+        it.borrow_mut().push(FocusTarget {
+            rect,
+            focus_type,
+            id: id.into(),
+        });
     });
 }
 
@@ -685,6 +697,16 @@ impl<'a> From<(f32, &'a mut bool)> for InputParams<'a> {
     }
 }
 
+impl<'a> From<(f32, &'a mut bool, InputMode)> for InputParams<'a> {
+    fn from((length, changed, mode): (f32, &'a mut bool, InputMode)) -> Self {
+        Self {
+            changed: Some(changed),
+            mode,
+            length,
+        }
+    }
+}
+
 // === 游戏内输入框 ===
 
 struct InlineInputState {
@@ -700,11 +722,11 @@ struct InlineInputState {
     cancelled: bool,
     show_at: f64, // 延迟显示的时间戳（等软键盘弹出后再显示输入框 UI）
     // 按键重复状态
-    backspace_held: f64,  // Backspace 已按住时间
-    backspace_next: f64,  // 下一次重复删除的时间点
+    backspace_held: f64,         // Backspace 已按住时间
+    backspace_next: f64,         // 下一次重复删除的时间点
     arrow_held: Option<KeyCode>, // 当前按住的方向键
-    arrow_next: f64,       // 下一次方向键重复的时间点
-    v_was_down: bool,      // Ctrl+V 边沿检测：上一帧 V 是否按下
+    arrow_next: f64,             // 下一次方向键重复的时间点
+    v_was_down: bool,            // Ctrl+V 边沿检测：上一帧 V 是否按下
     // 文本选择（字节索引，None 表示无选择）
     selection: Option<(usize, usize)>,
     // 撤销栈（保存修改前的 text + cursor）
@@ -785,9 +807,13 @@ pub fn activate_inline_input(id: impl Into<String>, rect: Option<Rect>, default:
     state.cancelled = false;
     // Android 上延迟显示，等软键盘弹出动画完成；其他平台无延迟
     #[cfg(target_os = "android")]
-    { state.show_at = now + 0.3; }
+    {
+        state.show_at = now + 0.3;
+    }
     #[cfg(not(target_os = "android"))]
-    { state.show_at = now; }
+    {
+        state.show_at = now;
+    }
     state.backspace_held = 0.;
     state.backspace_next = 0.;
     state.arrow_held = None;
@@ -801,6 +827,7 @@ pub fn activate_inline_input(id: impl Into<String>, rect: Option<Rect>, default:
     drop(state);
     // 清空 get_char_pressed 队列，避免游玩时累积的按键一次性输入
     while get_char_pressed().is_some() {}
+    while get_ime_commit().is_some() {}
 }
 
 /// 当前是否有激活的游戏内输入框
@@ -811,12 +838,16 @@ pub fn is_inline_input_active() -> bool {
 /// 获取当前激活输入框的全局rect（仅rect=Some模式），用于触摸命中判断
 pub fn inline_input_rect() -> Option<Rect> {
     let state = INLINE_INPUT.lock().unwrap();
-    if state.active { state.rect } else { None }
+    if state.active {
+        state.rect
+    } else {
+        None
+    }
 }
 
 /// 显示或隐藏系统软键盘（Android 上有效，其他平台为空操作）
 pub fn set_soft_keyboard(show: bool) {
-    unsafe { get_internal_gl() }.quad_context.show_keyboard(show);
+    miniquad::window::show_keyboard(show);
 }
 
 /// 确认当前输入框（点击空白处时调用）
@@ -916,7 +947,7 @@ pub fn inline_input_copy() {
     if state.active {
         if let Some(text) = selected_text(&state) {
             if !text.is_empty() {
-                unsafe { get_internal_gl() }.quad_context.clipboard_set(&text);
+                miniquad::window::clipboard_set(&text);
             }
         }
     }
@@ -928,7 +959,7 @@ pub fn inline_input_cut() {
     if state.active {
         if let Some(text) = selected_text(&state) {
             if !text.is_empty() {
-                unsafe { get_internal_gl() }.quad_context.clipboard_set(&text);
+                miniquad::window::clipboard_set(&text);
                 push_undo(&mut state);
                 delete_selection(&mut state);
             }
@@ -940,7 +971,7 @@ pub fn inline_input_cut() {
 pub fn inline_input_paste() {
     let mut state = INLINE_INPUT.lock().unwrap();
     if state.active {
-        if let Some(clip) = unsafe { get_internal_gl() }.quad_context.clipboard_get() {
+        if let Some(clip) = miniquad::window::clipboard_get() {
             if !clip.is_empty() {
                 push_undo(&mut state);
                 delete_selection(&mut state);
@@ -1015,14 +1046,20 @@ fn apply_arrow_key(state: &mut InlineInputState, key: KeyCode, ctrl: bool, shift
                 let mut pos = state.cursor;
                 if pos > 0 {
                     pos -= 1;
-                    while pos > 0 && !state.text.is_char_boundary(pos) { pos -= 1; }
+                    while pos > 0 && !state.text.is_char_boundary(pos) {
+                        pos -= 1;
+                    }
                     while pos > 0 && state.text[..pos].chars().last().map_or(false, |c| c.is_whitespace()) {
                         pos -= 1;
-                        while pos > 0 && !state.text.is_char_boundary(pos) { pos -= 1; }
+                        while pos > 0 && !state.text.is_char_boundary(pos) {
+                            pos -= 1;
+                        }
                     }
                     while pos > 0 && state.text[..pos].chars().last().map_or(false, |c| !c.is_whitespace()) {
                         pos -= 1;
-                        while pos > 0 && !state.text.is_char_boundary(pos) { pos -= 1; }
+                        while pos > 0 && !state.text.is_char_boundary(pos) {
+                            pos -= 1;
+                        }
                     }
                 }
                 move_cursor(state, pos, shift);
@@ -1030,7 +1067,9 @@ fn apply_arrow_key(state: &mut InlineInputState, key: KeyCode, ctrl: bool, shift
                 // 普通左移
                 if state.cursor > 0 {
                     let mut cursor = state.cursor - 1;
-                    while cursor > 0 && !state.text.is_char_boundary(cursor) { cursor -= 1; }
+                    while cursor > 0 && !state.text.is_char_boundary(cursor) {
+                        cursor -= 1;
+                    }
                     move_cursor(state, cursor, shift);
                 } else if shift {
                     state.selection = Some((0, 0));
@@ -1044,11 +1083,15 @@ fn apply_arrow_key(state: &mut InlineInputState, key: KeyCode, ctrl: bool, shift
                 if pos < state.text.len() {
                     while pos < state.text.len() && state.text[pos..].chars().next().map_or(false, |c| !c.is_whitespace()) {
                         pos += 1;
-                        while pos < state.text.len() && !state.text.is_char_boundary(pos) { pos += 1; }
+                        while pos < state.text.len() && !state.text.is_char_boundary(pos) {
+                            pos += 1;
+                        }
                     }
                     while pos < state.text.len() && state.text[pos..].chars().next().map_or(false, |c| c.is_whitespace()) {
                         pos += 1;
-                        while pos < state.text.len() && !state.text.is_char_boundary(pos) { pos += 1; }
+                        while pos < state.text.len() && !state.text.is_char_boundary(pos) {
+                            pos += 1;
+                        }
                     }
                 }
                 move_cursor(state, pos, shift);
@@ -1056,7 +1099,9 @@ fn apply_arrow_key(state: &mut InlineInputState, key: KeyCode, ctrl: bool, shift
                 // 普通右移
                 if state.cursor < state.text.len() {
                     let mut cursor = state.cursor + 1;
-                    while cursor < state.text.len() && !state.text.is_char_boundary(cursor) { cursor += 1; }
+                    while cursor < state.text.len() && !state.text.is_char_boundary(cursor) {
+                        cursor += 1;
+                    }
                     move_cursor(state, cursor, shift);
                 } else if shift {
                     state.selection = Some((state.cursor, state.cursor));
@@ -1084,7 +1129,10 @@ pub fn update_inline_input() {
         return;
     }
 
-    let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+    // During IME composition, keys such as Backspace belong to the candidate
+    // editor. Do not also apply them to the committed text in this field.
+    let ime_composing = get_ime_preedit().is_some();
+    let ctrl = !ime_composing && (is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl));
     let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
 
     // Ctrl+A: 全选
@@ -1096,14 +1144,14 @@ pub fn update_inline_input() {
     // Ctrl+C: 复制
     if ctrl && is_key_pressed(KeyCode::C) {
         if let Some(text) = selected_text(&state) {
-            unsafe { get_internal_gl() }.quad_context.clipboard_set(&text);
+            miniquad::window::clipboard_set(&text);
         }
     }
 
     // Ctrl+X: 剪切
     if ctrl && is_key_pressed(KeyCode::X) {
         if let Some(text) = selected_text(&state) {
-            unsafe { get_internal_gl() }.quad_context.clipboard_set(&text);
+            miniquad::window::clipboard_set(&text);
             push_undo(&mut state);
             delete_selection(&mut state);
         }
@@ -1113,7 +1161,7 @@ pub fn update_inline_input() {
     if ctrl {
         let v_down = is_key_down(KeyCode::V);
         if v_down && !state.v_was_down {
-            if let Some(clip) = unsafe { get_internal_gl() }.quad_context.clipboard_get() {
+            if let Some(clip) = miniquad::window::clipboard_get() {
                 if !clip.is_empty() {
                     push_undo(&mut state);
                     delete_selection(&mut state);
@@ -1153,25 +1201,34 @@ pub fn update_inline_input() {
     }
 
     // 字符输入（每帧都消费队列，避免累积；Ctrl+组合键不会产生可打印字符）
-    let mut chars: Vec<char> = Vec::new();
+    let mut input = String::new();
     while let Some(c) = get_char_pressed() {
-        if !c.is_control() {
-            chars.push(c);
+        if !ime_composing && !c.is_control() {
+            input.push(c);
         }
     }
-    if !chars.is_empty() {
+    // IME commits are separate from get_char_pressed (notably on Windows).
+    // The queue is LIFO, so restore commit order before appending them.
+    let mut commits = Vec::new();
+    while let Some(commit) = get_ime_commit() {
+        if let ImeCommit::Text(text) = commit {
+            commits.push(text);
+        }
+    }
+    for commit in commits.into_iter().rev() {
+        input.push_str(&commit);
+    }
+    if !input.is_empty() {
         push_undo(&mut state);
         delete_selection(&mut state);
-        for c in chars.into_iter().rev() {
-            let cursor = state.cursor;
-            state.text.insert(cursor, c);
-            state.cursor = cursor + c.len_utf8();
-        }
+        let cursor = state.cursor;
+        state.text.insert_str(cursor, &input);
+        state.cursor = cursor + input.len();
     }
 
     // 退格
-    let bs_pressed = is_key_pressed(KeyCode::Backspace);
-    let bs_down = is_key_down(KeyCode::Backspace);
+    let bs_pressed = !ime_composing && is_key_pressed(KeyCode::Backspace);
+    let bs_down = !ime_composing && is_key_down(KeyCode::Backspace);
     if bs_pressed {
         state.backspace_held = 0.;
         state.backspace_next = 0.;
@@ -1201,12 +1258,18 @@ pub fn update_inline_input() {
                 state.backspace_held = 0.;
                 state.backspace_next = 0.;
             } else if state.cursor > 0 {
-                if bs_pressed { push_undo(&mut state); }
+                if bs_pressed {
+                    push_undo(&mut state);
+                }
                 let mut cursor = state.cursor;
-                while cursor > 0 && !state.text.is_char_boundary(cursor) { cursor -= 1; }
+                while cursor > 0 && !state.text.is_char_boundary(cursor) {
+                    cursor -= 1;
+                }
                 if cursor > 0 {
                     let mut start = cursor - 1;
-                    while start > 0 && !state.text.is_char_boundary(start) { start -= 1; }
+                    while start > 0 && !state.text.is_char_boundary(start) {
+                        start -= 1;
+                    }
                     state.text.drain(start..cursor);
                     state.cursor = start;
                 }
@@ -1218,17 +1281,21 @@ pub fn update_inline_input() {
     }
 
     // Delete 键
-    if is_key_pressed(KeyCode::Delete) {
+    if !ime_composing && is_key_pressed(KeyCode::Delete) {
         if state.selection.is_some() {
             push_undo(&mut state);
             delete_selection(&mut state);
         } else if state.cursor < state.text.len() {
             push_undo(&mut state);
             let mut cursor = state.cursor;
-            while cursor < state.text.len() && !state.text.is_char_boundary(cursor) { cursor += 1; }
+            while cursor < state.text.len() && !state.text.is_char_boundary(cursor) {
+                cursor += 1;
+            }
             if cursor < state.text.len() {
                 let mut end = cursor + 1;
-                while end < state.text.len() && !state.text.is_char_boundary(end) { end += 1; }
+                while end < state.text.len() && !state.text.is_char_boundary(end) {
+                    end += 1;
+                }
                 state.text.drain(cursor..end);
             }
         }
@@ -1237,17 +1304,25 @@ pub fn update_inline_input() {
     // === 方向键处理（支持长按重复） ===
     let now = get_time();
     // 检测当前按下的方向键（优先首次按下的）
-    let pressed_arrow = if is_key_pressed(KeyCode::Left) { Some(KeyCode::Left) }
-        else if is_key_pressed(KeyCode::Right) { Some(KeyCode::Right) }
-        else if is_key_pressed(KeyCode::Up) { Some(KeyCode::Up) }
-        else if is_key_pressed(KeyCode::Down) { Some(KeyCode::Down) }
-        else { None };
+    let pressed_arrow = if ime_composing {
+        None
+    } else if is_key_pressed(KeyCode::Left) {
+        Some(KeyCode::Left)
+    } else if is_key_pressed(KeyCode::Right) {
+        Some(KeyCode::Right)
+    } else if is_key_pressed(KeyCode::Up) {
+        Some(KeyCode::Up)
+    } else if is_key_pressed(KeyCode::Down) {
+        Some(KeyCode::Down)
+    } else {
+        None
+    };
 
     if let Some(key) = pressed_arrow {
         state.arrow_held = Some(key);
         state.arrow_next = now + 0.4; // 400ms 初始延迟
         apply_arrow_key(&mut state, key, ctrl, shift);
-    } else if let Some(key) = state.arrow_held {
+    } else if let Some(key) = state.arrow_held.filter(|_| !ime_composing) {
         // 检查是否还在按住
         if !is_key_down(key) {
             state.arrow_held = None;
@@ -1258,7 +1333,7 @@ pub fn update_inline_input() {
     }
 
     // Enter 确认
-    if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) {
+    if !ime_composing && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter)) {
         state.active = false;
         state.confirmed = true;
         drop(state);
@@ -1268,7 +1343,7 @@ pub fn update_inline_input() {
     }
 
     // Esc 取消
-    if is_key_pressed(KeyCode::Escape) {
+    if !ime_composing && is_key_pressed(KeyCode::Escape) {
         state.active = false;
         state.confirmed = false;
         state.cancelled = true;
@@ -1281,7 +1356,16 @@ pub fn update_inline_input() {
 
 /// 在指定 rect 处绘制输入框编辑状态（通用，调用方负责坐标上下文）
 /// draw_text: 是否渲染文字（原位模式由按钮显示文字，传 false；指定位置模式传 true）
-fn draw_input_editor(ui: &mut Ui, rect: Rect, text: &str, cursor: usize, selection: Option<(usize, usize)>, time: f64, draw_text: bool, password: bool) {
+fn draw_input_editor(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &str,
+    cursor: usize,
+    selection: Option<(usize, usize)>,
+    time: f64,
+    draw_text: bool,
+    password: bool,
+) {
     // 强制 alpha=1，避免场景半透明容器导致文字透明
     let old_alpha = ui.alpha;
     ui.alpha = 1.;
@@ -1335,14 +1419,15 @@ fn draw_input_editor(ui: &mut Ui, rect: Rect, text: &str, cursor: usize, selecti
     ui.scissor(rect, |ui| {
         // 选中高亮
         if let Some((sel_start, sel_end)) = selection {
-            let (s, e) = if sel_start <= sel_end { (sel_start, sel_end) } else { (sel_end, sel_start) };
+            let (s, e) = if sel_start <= sel_end {
+                (sel_start, sel_end)
+            } else {
+                (sel_end, sel_start)
+            };
             let (s, e) = (to_shown(s), to_shown(e));
             let sel_x = ui.text(&shown[..s]).size(font_size).no_baseline().measure().w;
             let sel_w = ui.text(&shown[s..e]).size(font_size).no_baseline().measure().w;
-            ui.fill_rect(
-                Rect::new(rect.x + padding + sel_x - scroll_x, rect.y + rect.h * 0.15, sel_w, rect.h * 0.7),
-                Color::new(0.2, 0.4, 0.8, 0.6),
-            );
+            ui.fill_rect(Rect::new(rect.x + padding + sel_x - scroll_x, rect.y + rect.h * 0.15, sel_w, rect.h * 0.7), Color::new(0.2, 0.4, 0.8, 0.6));
         }
 
         if draw_text {
@@ -1359,10 +1444,7 @@ fn draw_input_editor(ui: &mut Ui, rect: Rect, text: &str, cursor: usize, selecti
         let cursor_visible = (time % 1.0) < 0.5;
         if cursor_visible {
             let cursor_x = rect.x + padding + cursor_x_abs - scroll_x;
-            ui.fill_rect(
-                Rect::new(cursor_x, rect.y + rect.h * 0.2, 0.003, rect.h * 0.6),
-                Color::new(1., 1., 1., 1.),
-            );
+            ui.fill_rect(Rect::new(cursor_x, rect.y + rect.h * 0.2, 0.003, rect.h * 0.6), Color::new(1., 1., 1., 1.));
         }
     });
 
@@ -1425,8 +1507,7 @@ pub fn render_inline_input(ui: &mut Ui, time: f64) {
     let pending: Vec<(f32, f32, u8)> = std::mem::take(&mut state.pending_touches);
     for (touch_x, touch_y, phase) in pending {
         // 判断是否在输入框区域内
-        let in_rect = touch_x >= rect.x && touch_x <= rect.x + rect.w
-            && touch_y >= rect.y && touch_y <= rect.y + rect.h;
+        let in_rect = touch_x >= rect.x && touch_x <= rect.x + rect.w && touch_y >= rect.y && touch_y <= rect.y + rect.h;
         if !in_rect {
             // 区域外：确认输入（只在触摸开始时确认，避免移动时误触发）
             if phase == 0 {
@@ -1513,6 +1594,9 @@ pub struct Ui<'a> {
     pub stroke_options: StrokeOptions,
 
     pub alpha: f32,
+    text_capture_enabled: bool,
+    text_capture_right_limit: f32,
+    captured_text: Vec<(String, (f32, f32))>,
 }
 
 impl<'a> Ui<'a> {
@@ -1520,7 +1604,7 @@ impl<'a> Ui<'a> {
         unsafe { get_internal_gl() }.quad_context.begin_default_pass(PassAction::Clear {
             depth: None,
             stencil: Some(0),
-            color: None,
+            color: Some((0., 0., 0., 1.)),
         });
         let viewport = viewport.unwrap_or_else(|| (0, 0, screen_width() as i32, screen_height() as i32));
         Self {
@@ -1541,6 +1625,9 @@ impl<'a> Ui<'a> {
             stroke_options: StrokeOptions::default(),
 
             alpha: 1.,
+            text_capture_enabled: false,
+            text_capture_right_limit: 1.,
+            captured_text: Vec::new(),
         }
     }
 
@@ -1628,10 +1715,9 @@ impl<'a> Ui<'a> {
     }
 
     fn emit_lyon(&mut self, texture: Option<Texture2D>) {
-        let gl = unsafe { get_internal_gl() }.quad_gl;
-        gl.texture(texture);
-        gl.draw_mode(DrawMode::Triangles);
-        gl.geometry(&std::mem::take(&mut self.vertex_buffers.vertices), &std::mem::take(&mut self.vertex_buffers.indices));
+        submit_ui_geometry(&self.vertex_buffers.vertices, &self.vertex_buffers.indices, texture);
+        self.vertex_buffers.vertices.clear();
+        self.vertex_buffers.indices.clear();
     }
 
     pub fn screen_rect(&self) -> Rect {
@@ -1723,7 +1809,8 @@ impl<'a> Ui<'a> {
 
     #[inline]
     pub fn apply<R>(&mut self, f: impl FnOnce(&mut Ui) -> R) -> R {
-        unsafe { get_internal_gl() }.quad_gl.push_model_matrix(nalgebra_to_glm(&self.transform));
+        let transform = nalgebra_to_glm(&self.transform);
+        unsafe { get_internal_gl() }.quad_gl.push_model_matrix(transform);
         let res = f(self);
         unsafe { get_internal_gl() }.quad_gl.pop_model_matrix();
         res
@@ -1764,6 +1851,31 @@ impl<'a> Ui<'a> {
 
     pub fn text<'s, 'ui>(&'ui mut self, text: impl Into<Cow<'s, str>>) -> DrawText<'a, 's, 'ui> {
         DrawText::new(self, text.into())
+    }
+
+    pub fn set_text_capture(&mut self, enabled: bool, visible_right_limit: f32) {
+        self.text_capture_enabled = enabled;
+        self.text_capture_right_limit = visible_right_limit;
+        self.captured_text.clear();
+    }
+
+    pub fn take_captured_text(&mut self) -> Vec<(String, (f32, f32))> {
+        std::mem::take(&mut self.captured_text)
+    }
+
+    pub fn discard_touch(&mut self, id: u64) {
+        if let Some(touches) = &mut self.touches {
+            touches.retain(|touch| touch.id != id);
+        }
+    }
+
+    pub(crate) fn record_text(&mut self, text: &str, pos: (f32, f32), bounds: Rect) {
+        if self.text_capture_enabled && !text.trim().is_empty() {
+            let global_bounds = self.rect_to_global(bounds);
+            if global_bounds.right() <= self.text_capture_right_limit {
+                self.captured_text.push((text.to_owned(), self.to_global(pos)));
+            }
+        }
     }
 
     fn clicked(&mut self, rect: Rect, entry: &mut Option<u64>) -> bool {
@@ -1920,6 +2032,31 @@ impl<'a> Ui<'a> {
         Rect::new(lf, r.y, r.right() - lf, r.h)
     }
 
+    /// Draw an input button at an explicit UI position. This is useful for
+    /// overlay panels whose controls do not follow the normal cursor layout.
+    pub fn input_at(&mut self, label: impl Into<String>, value: &mut String, rect: Rect, changed: Option<&mut bool>, mode: InputMode) -> Rect {
+        let id = format!("input#{}", label.into());
+        let display_text = if mode == InputMode::Password {
+            "*".repeat(value.chars().count())
+        } else {
+            value.lines().next().unwrap_or_default().to_owned()
+        };
+        if self.button(&id, rect, display_text) {
+            crate::scene::request_input_inline(&id, InputBox::new().default_text(value.as_str()).mode(mode));
+        }
+        if let Some((its_id, text)) = take_input() {
+            if its_id == id {
+                if let Some(changed) = changed {
+                    *changed = true;
+                }
+                *value = text;
+            } else {
+                return_input(its_id, text);
+            }
+        }
+        rect
+    }
+
     pub fn slider(&mut self, text: impl Into<String>, range: Range<f32>, step: f32, value: &mut f32, length: Option<f32>) -> Rect {
         let text = text.into();
         STATE.with(|state| {
@@ -2023,7 +2160,7 @@ impl<'a> Ui<'a> {
         let rect = Rect::new(cx - r, cy - r, r * 2., r * 2.);
         match avatar {
             Ok(Some(avatar)) => {
-                self.fill_circle(cx, cy, r, (*avatar, rect));
+                self.fill_circle(cx, cy, r, (avatar.clone().into_inner(), rect));
             }
             Ok(None) => {
                 self.loading(
@@ -2040,7 +2177,7 @@ impl<'a> Ui<'a> {
             }
             Err(icon) => {
                 self.fill_circle(cx, cy, r, semi_black(0.2));
-                self.fill_circle(cx, cy, r, (*icon, rect.feather(-0.025), ScaleType::CropCenter, WHITE));
+                self.fill_circle(cx, cy, r, (icon.clone().into_inner(), rect.feather(-0.025), ScaleType::CropCenter, WHITE));
             }
         }
         self.stroke_circle(cx, cy, r, 0.004, WHITE);
@@ -2162,16 +2299,8 @@ impl<'a> Ui<'a> {
         let padded = rect.feather(0.012);
         let glow = rect.feather(0.02);
 
-        self.stroke_path(
-            &glow.rounded(0.02),
-            0.004,
-            Color::new(0.33, 0.69, 1.0, 0.3 * breath),
-        );
-        self.stroke_path(
-            &padded.rounded(0.015),
-            0.0025,
-            Color::new(0.33, 0.69, 1.0, 0.9 * breath),
-        );
+        self.stroke_path(&glow.rounded(0.02), 0.004, Color::new(0.33, 0.69, 1.0, 0.3 * breath));
+        self.stroke_path(&padded.rounded(0.015), 0.0025, Color::new(0.33, 0.69, 1.0, 0.9 * breath));
     }
 
     pub fn full_loading<'b>(&mut self, text: impl Into<Cow<'b, str>>, t: f32) {

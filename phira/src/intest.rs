@@ -1,15 +1,9 @@
-
-
 use macroquad::prelude::*;
 use std::sync::Mutex;
 
 static INTEST_FONT: Mutex<Option<Font>> = Mutex::new(None);
 
-const WATERMARK_TEXT: &str = concat!(
-    "Phira-Firefly ",
-    env!("CARGO_PKG_VERSION"),
-    "\n仅供内部测试使用，严禁对外传播"
-);
+const WATERMARK_TEXT: &str = concat!("Phira-Firefly ", env!("CARGO_PKG_VERSION"), "\n仅供内部测试使用，严禁对外传播");
 
 pub async fn init() {
     for name in ["font.ttf", "bold.ttf", "phigros.ttf"] {
@@ -20,7 +14,7 @@ pub async fn init() {
             }
         }
     }
-    
+
     prpr::scene::set_extra_top_render(Some(render_watermark));
 }
 

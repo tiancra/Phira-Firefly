@@ -677,13 +677,15 @@ impl RealtimeBackground {
 
         let target = render_target(viewport.2 as u32, viewport.3 as u32);
         target.texture.set_filter(FilterMode::Linear);
-        let texture = SafeTexture::from(target.texture);
+        let texture = SafeTexture::from(target.texture.clone());
 
         let material = load_material(
-            FX_VERTEX,
-            FX_FRAGMENT,
+            ShaderSource::Glsl {
+                vertex: FX_VERTEX,
+                fragment: FX_FRAGMENT,
+            },
             MaterialParams {
-                uniforms: vec![("brightness".to_owned(), UniformType::Float1)],
+                uniforms: vec![miniquad::UniformDesc::new("brightness", UniformType::Float1)],
                 pipeline_params: PipelineParams {
                     color_blend: Some(BlendState::new(Equation::Add, BlendFactor::Value(BlendValue::SourceAlpha), BlendFactor::One)),
                     alpha_blend: Some(BlendState::new(Equation::Add, BlendFactor::Zero, BlendFactor::One)),
@@ -1062,7 +1064,7 @@ impl RealtimeBackground {
         self.viewport = viewport;
         let target = render_target(viewport.2 as u32, viewport.3 as u32);
         target.texture.set_filter(FilterMode::Linear);
-        self.texture = SafeTexture::from(target.texture);
+        self.texture = SafeTexture::from(target.texture.clone());
         self.target = target;
         self.init_stars();
     }
@@ -1176,7 +1178,7 @@ impl RealtimeBackground {
         let space = Space::new(viewport);
         self.update_gradient(time);
 
-        let target = self.target;
+        let target = self.target.clone();
         push_camera_state();
         set_camera(&Camera2D {
             zoom: vec2(1., -(viewport.2 as f32 / viewport.3 as f32)),
@@ -1187,7 +1189,7 @@ impl RealtimeBackground {
 
         // 渐变底色
         draw_texture_ex(
-            *self.gradient,
+            &self.gradient.clone().into_inner(),
             -1.,
             -space.top,
             WHITE,
@@ -1198,7 +1200,7 @@ impl RealtimeBackground {
         );
 
         // 星点
-        gl_use_material(self.material);
+        gl_use_material(&self.material);
         if self.fx.stars.enabled {
             let alpha = self.fx.stars.alpha;
             for s in &self.stars {
@@ -1337,9 +1339,7 @@ impl RealtimeBackground {
 }
 
 impl Drop for RealtimeBackground {
-    fn drop(&mut self) {
-        self.material.delete();
-    }
+    fn drop(&mut self) {}
 }
 
 /// 修正非法/缺失的参数，保证渲染不会 panic。

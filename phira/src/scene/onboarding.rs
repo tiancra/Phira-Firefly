@@ -8,13 +8,10 @@ prpr_l10n::tl_file!("onboarding" obtl);
 use super::MainScene;
 use crate::{
     client::{Client, LoginParams, User, UserManager},
-    data_transfer,
-    get_data, get_data_mut, save_data,
+    data_transfer, get_data, get_data_mut,
     popup::ChooseButton,
-    scene::{
-        dispatch_tos_task, load_tos_and_policy, TutorialLoadingScene, BGM_VOLUME_UPDATED, JUST_ACCEPTED_TOS,
-        JUST_LOADED_TOS, TERMS,
-    },
+    save_data,
+    scene::{dispatch_tos_task, load_tos_and_policy, TutorialLoadingScene, BGM_VOLUME_UPDATED, JUST_ACCEPTED_TOS, JUST_LOADED_TOS, TERMS},
     sync_data,
 };
 use anyhow::{Context, Result};
@@ -22,12 +19,15 @@ use inputbox::{InputBox, InputMode};
 use macroquad::prelude::*;
 use prpr::{
     config::DynamicBackgroundMode,
-    core::{ParticleEmitter, ResourcePack, NOTE_WIDTH_RATIO_BASE, BOLD_FONT},
+    core::{ParticleEmitter, ResourcePack, BOLD_FONT, NOTE_WIDTH_RATIO_BASE},
     ext::{create_audio_manger, open_url, poll_future, semi_black, semi_white, LocalTask, RectExt, SafeTexture, ScaleType},
-    scene::{request_file, request_input, request_input_inline, return_file, return_input, show_error, show_message, take_file, take_input, NextScene, Scene},
+    scene::{
+        request_file, request_input, request_input_inline, return_file, return_input, show_error, show_message, take_file, take_input, NextScene,
+        Scene,
+    },
     task::Task,
     time::TimeManager,
-    ui::{button_hit, DRectButton, Dialog, Slider, Scroll, Ui},
+    ui::{button_hit, DRectButton, Dialog, Scroll, Slider, Ui},
 };
 use prpr_l10n::{LANGS, LANG_NAMES};
 use sasa::{AudioClip, AudioManager, Music, MusicParams, PlaySfxParams, Sfx};
@@ -35,10 +35,7 @@ use std::{
     borrow::Cow,
     cell::RefCell,
     net::{SocketAddr, ToSocketAddrs},
-    sync::{
-        atomic::Ordering,
-        mpsc, Arc,
-    },
+    sync::{atomic::Ordering, mpsc, Arc},
 };
 
 /// 内测资格验证服务地址（exam 后端，正式环境）。
@@ -62,7 +59,11 @@ fn ease_out_cubic(p: f32) -> f32 {
 /// 含 intest feature 时共有 11 页，否则 10 页（跳过内测验证）。
 #[inline]
 fn step_count() -> usize {
-    if cfg!(feature = "intest") { 11 } else { 10 }
+    if cfg!(feature = "intest") {
+        11
+    } else {
+        10
+    }
 }
 #[inline]
 fn import_step() -> usize {
@@ -74,27 +75,51 @@ fn intest_step() -> usize {
 }
 #[inline]
 fn offset_step() -> usize {
-    if cfg!(feature = "intest") { 4 } else { 3 }
+    if cfg!(feature = "intest") {
+        4
+    } else {
+        3
+    }
 }
 #[inline]
 fn audio_step() -> usize {
-    if cfg!(feature = "intest") { 5 } else { 4 }
+    if cfg!(feature = "intest") {
+        5
+    } else {
+        4
+    }
 }
 #[inline]
 fn pref_step() -> usize {
-    if cfg!(feature = "intest") { 6 } else { 5 }
+    if cfg!(feature = "intest") {
+        6
+    } else {
+        5
+    }
 }
 #[inline]
 fn login_step() -> usize {
-    if cfg!(feature = "intest") { 7 } else { 6 }
+    if cfg!(feature = "intest") {
+        7
+    } else {
+        6
+    }
 }
 #[inline]
 fn tos_step() -> usize {
-    if cfg!(feature = "intest") { 8 } else { 7 }
+    if cfg!(feature = "intest") {
+        8
+    } else {
+        7
+    }
 }
 #[inline]
 fn tutorial_step() -> usize {
-    if cfg!(feature = "intest") { 9 } else { 8 }
+    if cfg!(feature = "intest") {
+        9
+    } else {
+        8
+    }
 }
 #[derive(Clone, Copy)]
 enum NextAction {
@@ -433,14 +458,17 @@ impl OnboardingScene {
     }
 
     fn login_action(&mut self, email: String, pwd: String) {
-        self.login_task = Some(("login", Task::new(async move {
-            Client::login(LoginParams::Password {
-                email: &email,
-                password: &pwd,
-            })
-            .await?;
-            Ok(Some(Client::get_me().await?))
-        })));
+        self.login_task = Some((
+            "login",
+            Task::new(async move {
+                Client::login(LoginParams::Password {
+                    email: &email,
+                    password: &pwd,
+                })
+                .await?;
+                Ok(Some(Client::get_me().await?))
+            }),
+        ));
     }
 
     fn register(&mut self) -> Option<Cow<'static, str>> {
@@ -456,10 +484,13 @@ impl OnboardingScene {
         if !(8..=32).contains(&pwd.len()) {
             return Some(crate::login::tl!("pwd-length-req"));
         }
-        self.login_task = Some(("register", Task::new(async move {
-            Client::register(&email, &name, &pwd).await?;
-            Ok(None)
-        })));
+        self.login_task = Some((
+            "register",
+            Task::new(async move {
+                Client::register(&email, &name, &pwd).await?;
+                Ok(None)
+            }),
+        ));
         None
     }
 
@@ -499,7 +530,8 @@ impl OnboardingScene {
 
     fn render_title(&self, ui: &mut Ui, title: &str) {
         let top = ui.top;
-        let mut dt = ui.text(title)
+        let mut dt = ui
+            .text(title)
             .pos(0.55, -top + 0.14)
             .anchor(0.5, 0.5)
             .size(0.7)
@@ -602,16 +634,14 @@ impl OnboardingScene {
             });
         });
         let y = self.bottom_button(ui);
-        self.btn_lang_next.render_text(ui, Rect::new(0.25, y, 0.6, 0.12), t, obtl!("next"), 0.6, true);
+        self.btn_lang_next
+            .render_text(ui, Rect::new(0.25, y, 0.6, 0.12), t, obtl!("next"), 0.6, true);
     }
 
     /// step 2 导入数据：从本地 .pfd 文件导入，或从局域网内的其它设备导入。
     fn render_import(&mut self, ui: &mut Ui, t: f32) {
         let y = self.bottom_button(ui);
-        let lan = self
-            .lan_recv
-            .as_ref()
-            .map(|it| (it.phase, it.progress.fraction(), it.devices.clone()));
+        let lan = self.lan_recv.as_ref().map(|it| (it.phase, it.progress.fraction(), it.devices.clone()));
 
         if let Some((phase, frac, devices)) = lan {
             match phase {
@@ -649,7 +679,8 @@ impl OnboardingScene {
                         });
                     }
                     let y = self.bottom_button(ui);
-                    self.btn_import_skip.render_text(ui, Rect::new(0.25, y, 0.6, 0.12), t, obtl!("skip"), 0.6, false);
+                    self.btn_import_skip
+                        .render_text(ui, Rect::new(0.25, y, 0.6, 0.12), t, obtl!("skip"), 0.6, false);
                 }
                 data_transfer::lan::RecvPhase::WaitingStart => {
                     ui.text(obtl!("import-waiting-sender"))
@@ -718,7 +749,8 @@ impl OnboardingScene {
                 .color(semi_white(0.75))
                 .draw();
         } else {
-            self.btn_import_skip.render_text(ui, Rect::new(0.25, y, 0.6, 0.12), t, obtl!("skip"), 0.6, false);
+            self.btn_import_skip
+                .render_text(ui, Rect::new(0.25, y, 0.6, 0.12), t, obtl!("skip"), 0.6, false);
         }
     }
 
@@ -735,7 +767,8 @@ impl OnboardingScene {
         let pad = 0.06;
         let x0 = 0.55 - bw - pad / 2.;
         self.btn_apply.render_text(ui, Rect::new(x0, y, bw, bh), t, obtl!("apply"), 0.6, false);
-        self.btn_verify.render_text(ui, Rect::new(x0 + bw + pad, y, bw, bh), t, obtl!("next"), 0.6, true);
+        self.btn_verify
+            .render_text(ui, Rect::new(x0 + bw + pad, y, bw, bh), t, obtl!("next"), 0.6, true);
         if self.verify_task.is_some() {
             ui.full_loading_simple(t);
         }
@@ -760,12 +793,7 @@ impl OnboardingScene {
         let row_h = 0.17;
         let ctrl_w = 0.3;
         let row = |ui: &mut Ui, y: f32, label: Cow<'_, str>, slider: &mut Slider, value: f32| {
-            ui.text(label)
-                .pos(0.18, y)
-                .anchor(0., 0.5)
-                .size(0.6)
-                .color(semi_white(0.9))
-                .draw();
+            ui.text(label).pos(0.18, y).anchor(0., 0.5).size(0.6).color(semi_white(0.9)).draw();
             slider.render(ui, Rect::new(0.7, y - 0.065, ctrl_w, 0.13), t, value, format!("{value:.2}"));
         };
         row(ui, y, obtl!("item-music"), &mut self.music_slider, config.volume_music);
@@ -804,14 +832,25 @@ impl OnboardingScene {
                         .draw();
                     btn.render_text(ui, Rect::new(ctrl_x, y + (row_h - ctrl_h) / 2., ctrl_w, ctrl_h), t, text, 0.6, on);
                 };
-                row(ui, h, obtl!("item-fullscreen"), &mut self.fullscreen_btn,
-                    if config.fullscreen_mode { ttl!("switch-on") } else { ttl!("switch-off") }, config.fullscreen_mode);
+                row(
+                    ui,
+                    h,
+                    obtl!("item-fullscreen"),
+                    &mut self.fullscreen_btn,
+                    if config.fullscreen_mode { ttl!("switch-on") } else { ttl!("switch-off") },
+                    config.fullscreen_mode,
+                );
                 h += row_h;
-                row(ui, h, obtl!("item-mp"), &mut self.mp_btn,
-                    if config.mp_enabled { ttl!("switch-on") } else { ttl!("switch-off") }, config.mp_enabled);
+                row(
+                    ui,
+                    h,
+                    obtl!("item-mp"),
+                    &mut self.mp_btn,
+                    if config.mp_enabled { ttl!("switch-on") } else { ttl!("switch-off") },
+                    config.mp_enabled,
+                );
                 h += row_h;
-                row(ui, h, obtl!("item-mp-addr"), &mut self.mp_addr_btn,
-                    Cow::Owned(config.mp_address.clone()), false);
+                row(ui, h, obtl!("item-mp-addr"), &mut self.mp_addr_btn, Cow::Owned(config.mp_address.clone()), false);
                 h += row_h;
                 ui.text(obtl!("item-dynamic-bg"))
                     .pos(label_x, h + row_h / 2.)
@@ -819,10 +858,21 @@ impl OnboardingScene {
                     .size(0.6)
                     .color(semi_white(0.9))
                     .draw();
-                self.dynamic_bg_btn.render(ui, Rect::new(ctrl_x, h + (row_h - ctrl_h) / 2., ctrl_w, ctrl_h), t);
+                self.dynamic_bg_btn
+                    .render(ui, Rect::new(ctrl_x, h + (row_h - ctrl_h) / 2., ctrl_w, ctrl_h), t);
                 h += row_h;
-                row(ui, h, obtl!("item-lowq"), &mut self.lowq_btn,
-                    if config.sample_count == 1 { ttl!("switch-on") } else { ttl!("switch-off") }, config.sample_count == 1);
+                row(
+                    ui,
+                    h,
+                    obtl!("item-lowq"),
+                    &mut self.lowq_btn,
+                    if config.sample_count == 1 {
+                        ttl!("switch-on")
+                    } else {
+                        ttl!("switch-off")
+                    },
+                    config.sample_count == 1,
+                );
                 h += row_h;
                 (r.w, h)
             });
@@ -847,15 +897,19 @@ impl OnboardingScene {
             r.y += h + 0.04;
             self.input_reg_name.render_input(ui, r, t, &self.t_reg_name, obtl!("username"), 0.6);
             r.y += h + 0.04;
-            self.input_reg_pwd.render_input(ui, r, t, "*".repeat(self.t_reg_pwd.len()), obtl!("password"), 0.6);
-            self.btn_to_login.render_text(ui, Rect::new(x0, y, bw, bh), t, obtl!("back-login"), 0.6, false);
-            self.btn_reg.render_text(ui, Rect::new(x0 + bw + pad, y, bw, bh), t, obtl!("register"), 0.6, true);
+            self.input_reg_pwd
+                .render_input(ui, r, t, "*".repeat(self.t_reg_pwd.len()), obtl!("password"), 0.6);
+            self.btn_to_login
+                .render_text(ui, Rect::new(x0, y, bw, bh), t, obtl!("back-login"), 0.6, false);
+            self.btn_reg
+                .render_text(ui, Rect::new(x0 + bw + pad, y, bw, bh), t, obtl!("register"), 0.6, true);
         } else {
             let h = 0.1;
             let mut r = Rect::new(0.15, -0.15, 0.8, h);
             self.input_email.render_input(ui, r, t, &self.t_email, obtl!("account"), 0.6);
             r.y += h + 0.05;
-            self.input_pwd.render_input(ui, r, t, "*".repeat(self.t_pwd.len()), obtl!("password"), 0.6);
+            self.input_pwd
+                .render_input(ui, r, t, "*".repeat(self.t_pwd.len()), obtl!("password"), 0.6);
             // 三个按钮：跳过 / 注册 / 下一步
             let bw = 0.25;
             let pad = 0.035;
@@ -926,15 +980,21 @@ impl OnboardingScene {
         let is_first = self.tos_page == 0;
         let total_w = if is_first { bw * 2. + pad } else { bw * 3. + pad * 2. };
         let x0 = 0.55 - total_w / 2.;
-        self.btn_tos_deny.render_text(ui, Rect::new(x0, y, bw, bh), t, ttl!("tos-deny"), 0.6, false);
+        self.btn_tos_deny
+            .render_text(ui, Rect::new(x0, y, bw, bh), t, ttl!("tos-deny"), 0.6, false);
         let prev_x = if is_first { 0. } else { x0 + bw + pad };
         if !is_first {
-            self.btn_tos_prev.render_text(ui, Rect::new(prev_x, y, bw, bh), t, ttl!("tos-prev-page"), 0.6, false);
+            self.btn_tos_prev
+                .render_text(ui, Rect::new(prev_x, y, bw, bh), t, ttl!("tos-prev-page"), 0.6, false);
         }
         let pages_len = self.tos_pages.as_ref().map_or(0, |p| p.len());
         let last_page = self.tos_page + 1 >= pages_len;
         let at_bottom = self.tos_scroll.y_scroller.offset >= self.tos_scroll.y_scroller.max_offset() - 0.01;
-        let next_text = if last_page && at_bottom { ttl!("tos-accept") } else { ttl!("tos-next-page") };
+        let next_text = if last_page && at_bottom {
+            ttl!("tos-accept")
+        } else {
+            ttl!("tos-next-page")
+        };
         let next_x = if is_first { x0 + bw + pad } else { x0 + (bw + pad) * 2. };
         self.btn_tos_next.render_text(ui, Rect::new(next_x, y, bw, bh), t, next_text, 0.6, true);
     }
@@ -955,12 +1015,14 @@ impl OnboardingScene {
         let pad = 0.06;
         let x0 = 0.55 - bw - pad / 2.;
         self.btn_skip.render_text(ui, Rect::new(x0, y, bw, bh), t, obtl!("skip"), 0.6, false);
-        self.btn_tutorial.render_text(ui, Rect::new(x0 + bw + pad, y, bw, bh), t, obtl!("tutorial-enter"), 0.6, true);
+        self.btn_tutorial
+            .render_text(ui, Rect::new(x0 + bw + pad, y, bw, bh), t, obtl!("tutorial-enter"), 0.6, true);
     }
 
     fn render_done(&mut self, ui: &mut Ui, t: f32) {
         let y = self.bottom_button(ui);
-        self.btn_enter.render_text(ui, Rect::new(0.25, y, 0.6, 0.12), t, obtl!("enter-game"), 0.6, true);
+        self.btn_enter
+            .render_text(ui, Rect::new(0.25, y, 0.6, 0.12), t, obtl!("enter-game"), 0.6, true);
     }
 
     fn touch_page(&mut self, touch: &Touch, t: f32) -> Result<bool> {
@@ -1485,7 +1547,7 @@ impl Scene for OnboardingScene {
 
         // 背景 + 半透明黑色遮罩（与 boot 阶段视觉一致，保留遮罩并在其上显示引导内容）
         if let Some(bg) = crate::scene::TEX_BACKGROUND.with(|it| it.borrow().clone()) {
-            ui.fill_rect(screen, (*bg, screen));
+            ui.fill_rect(screen, (bg.clone().into_inner(), screen));
         }
         ui.fill_rect(screen, semi_black(0.5));
 
@@ -1693,7 +1755,7 @@ impl OffsetCali {
             let w = NOTE_WIDTH_RATIO_BASE as f32 * config.note_scale * 2.;
             let h = w * self.click.height() / self.click.width();
             let r = Rect::new(ct.0 - w / 2., ny, w, h);
-            ui.fill_rect(r, (*self.click, r, ScaleType::Fit));
+            ui.fill_rect(r, (self.click.clone().into_inner(), r, ScaleType::Fit));
             self.cali_last = true;
         } else {
             if self.cali_last {
@@ -1743,7 +1805,6 @@ fn validate_username(username: &str) -> Option<Cow<'static, str>> {
     None
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::L10N_LOCAL;
@@ -1752,11 +1813,32 @@ mod tests {
     #[test]
     fn onboarding_l10n_resolves() {
         let keys = [
-            "welcome", "start-setup", "choose-language", "next", "verify-intest", "qq",
-            "intest-key", "apply", "intest-invalid", "set-offset", "login-phira",
-            "account", "password", "register", "back-login", "email", "username",
-            "tutorial", "tutorial-content", "skip", "setup-done", "enter-game",
-            "illegal-email", "pwd-length-req", "name-length-req", "name-has-illegal-char",
+            "welcome",
+            "start-setup",
+            "choose-language",
+            "next",
+            "verify-intest",
+            "qq",
+            "intest-key",
+            "apply",
+            "intest-invalid",
+            "set-offset",
+            "login-phira",
+            "account",
+            "password",
+            "register",
+            "back-login",
+            "email",
+            "username",
+            "tutorial",
+            "tutorial-content",
+            "skip",
+            "setup-done",
+            "enter-game",
+            "illegal-email",
+            "pwd-length-req",
+            "name-length-req",
+            "name-has-illegal-char",
             "email-sent",
         ];
         for key in keys {

@@ -1,5 +1,3 @@
-
-
 mod model;
 pub use model::*;
 
@@ -34,7 +32,7 @@ pub fn basic_client_builder() -> ClientBuilder {
         }
     });
     let mut builder = reqwest::ClientBuilder::new().redirect(policy);
-    
+
     builder = builder.danger_accept_invalid_certs(true);
     builder
 }

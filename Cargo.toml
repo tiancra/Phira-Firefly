@@ -2,7 +2,6 @@
 members = [
 	"prpr",
 	"prpr-avc",
-	"prpr-render",
 	"prpr-pbc",
 	"prpr-l10n",
 	"phira",
@@ -15,7 +14,7 @@ resolver = "2"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(closed)'] }
 
 [workspace.package]
-version = "0.9.4"
+version = "0.9.5"
 edition = "2021"
 license = "GPL-3.0-only"
 
@@ -58,16 +57,22 @@ objc2-foundation = "0.3.2"
 objc2-ui-kit = "0.3.2"
 objc2-uniform-type-identifiers = "0.3.2"
 
-macroquad = { git = "https://github.com/Mivik/prpr-macroquad", rev = "b2eab29", default-features = false }
-miniquad = { git = "https://github.com/Mivik/prpr-miniquad", rev = "0c525a3" }
+macroquad = { git = "https://github.com/Winamin/macroquad", branch = "main", default-features = false, features = ["vulkan"] }
+miniquad = { git = "https://github.com/Winamin/miniquad", features = ["vulkan"] }
+
 phira = { path = "phira", default-features = false }
 phira-mp-client = { git = "https://github.com/tiancra/phira-mp", branch = "main" }
 phira-mp-common = { git = "https://github.com/tiancra/phira-mp", branch = "main" }
 prpr = { path = "prpr", default-features = false }
 prpr-avc = { path = "prpr-avc" }
 prpr-l10n = { path = "prpr-l10n" }
-prpr-render = { path = "prpr-render" }
 sasa = { git = "https://github.com/Mivik/sasa", rev = "e76229b", default-features = false }
+
+[patch."https://github.com/Winamin/miniquad"]
+miniquad = { path = "vendor/miniquad-vulkan" }
+
+[patch."https://github.com/Winamin/macroquad"]
+macroquad = { path = "vendor/macroquad-winfork" }
 
 [profile.release]
 opt-level = 2

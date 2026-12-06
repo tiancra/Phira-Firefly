@@ -4,13 +4,9 @@
 //! （默认资源路径 → 主题文件绝对路径）。各资源加载点通过本模块的 load_asset_*
 //! 函数优先读取主题文件，未命中时回退到默认 assets 资源。
 
-use std::{
-    collections::HashMap,
-    path::PathBuf,
-    sync::RwLock,
-};
 use anyhow::Result;
 use macroquad::prelude::*;
+use std::{collections::HashMap, path::PathBuf, sync::RwLock};
 
 /// 主题覆盖表：默认资源路径（如 "background.jpg"、"rank/phi.png"）→ 主题文件绝对路径。
 static THEME_OVERRIDES: RwLock<Option<HashMap<String, PathBuf>>> = RwLock::new(None);
@@ -23,6 +19,10 @@ pub fn set_theme_overrides(overrides: HashMap<String, PathBuf>) {
 /// 清空主题覆盖表。
 pub fn clear_theme_overrides() {
     *THEME_OVERRIDES.write().unwrap() = None;
+}
+
+pub fn texture_from_image(image: &Image) -> Texture2D {
+    Texture2D::from_image(image)
 }
 
 /// 读取主题覆盖资源字节；未命中或读取失败返回 None。
@@ -43,16 +43,18 @@ pub async fn load_asset_file(name: &str) -> Result<Vec<u8>> {
 
 /// 加载纹理：优先主题覆盖，否则回退默认 assets 资源。
 pub async fn load_asset_texture(name: &str) -> Result<Texture2D> {
-    if let Some(bytes) = try_load_override(name) {
-        return Ok(Texture2D::from_file_with_format(&bytes, None));
-    }
-    Ok(load_texture(name).await?)
+    let image = if let Some(bytes) = try_load_override(name) {
+        Image::from_file_with_format(&bytes, None)?
+    } else {
+        load_image(name).await?
+    };
+    Ok(texture_from_image(&image))
 }
 
 /// 加载图片（内存 Image）：优先主题覆盖，否则回退默认 assets 资源。
 pub async fn load_asset_image(name: &str) -> Result<Image> {
     if let Some(bytes) = try_load_override(name) {
-        return Ok(Image::from_file_with_format(&bytes, None));
+        return Ok(Image::from_file_with_format(&bytes, None)?);
     }
     Ok(load_image(name).await?)
 }

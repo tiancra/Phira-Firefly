@@ -9,11 +9,30 @@ pub struct LyricWord {
     pub end_time: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LyricRole {
     Main,
     Duet,
     Background,
+    /// 对唱声部的背景歌词（跟随对唱歌词显示在右侧）
+    BackgroundDuet,
+}
+
+impl LyricRole {
+    /// 是否为背景歌词（主声部或对唱声部）
+    #[inline]
+    pub fn is_background(self) -> bool {
+        matches!(self, Self::Background | Self::BackgroundDuet)
+    }
+
+    /// 所属声部（背景歌词跟随其所在段落的声部）
+    #[inline]
+    pub fn side(self) -> Self {
+        match self {
+            Self::Duet | Self::BackgroundDuet => Self::Duet,
+            _ => Self::Main,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,6 +128,12 @@ fn parse_ttml_p(s: &str) -> Result<Vec<LyricLine>> {
     } else {
         LyricRole::Duet
     };
+    // 背景歌词跟随所在段落的声部：主声部在左，对唱声部在右
+    let bg_role = if role == LyricRole::Main {
+        LyricRole::Background
+    } else {
+        LyricRole::BackgroundDuet
+    };
 
     let mut main_words = Vec::new();
     let mut bg_lines = Vec::new();
@@ -132,10 +157,10 @@ fn parse_ttml_p(s: &str) -> Result<Vec<LyricLine>> {
         if is_bg {
             if in_bg && !bg_words.is_empty() {
                 bg_lines.push(LyricLine {
+                    start_time: bg_words.first().map_or(bg_start_time, |w: &LyricWord| w.start_time),
+                    end_time: bg_words.last().map_or(bg_end_time, |w: &LyricWord| w.end_time),
                     words: bg_words,
-                    start_time: bg_start_time,
-                    end_time: bg_end_time,
-                    role: LyricRole::Background,
+                    role: bg_role,
                     agent: agent.clone(),
                 });
             }
@@ -166,10 +191,10 @@ fn parse_ttml_p(s: &str) -> Result<Vec<LyricLine>> {
                 if after_span.starts_with("</span>") {
                     if !bg_words.is_empty() {
                         bg_lines.push(LyricLine {
+                            start_time: bg_words.first().map_or(bg_start_time, |w: &LyricWord| w.start_time),
+                            end_time: bg_words.last().map_or(bg_end_time, |w: &LyricWord| w.end_time),
                             words: bg_words,
-                            start_time: bg_start_time,
-                            end_time: bg_end_time,
-                            role: LyricRole::Background,
+                            role: bg_role,
                             agent: agent.clone(),
                         });
                     }
@@ -217,10 +242,10 @@ fn parse_ttml_p(s: &str) -> Result<Vec<LyricLine>> {
 
     if in_bg && !bg_words.is_empty() {
         bg_lines.push(LyricLine {
+            start_time: bg_words.first().map_or(bg_start_time, |w: &LyricWord| w.start_time),
+            end_time: bg_words.last().map_or(bg_end_time, |w: &LyricWord| w.end_time),
             words: bg_words,
-            start_time: bg_start_time,
-            end_time: bg_end_time,
-            role: LyricRole::Background,
+            role: bg_role,
             agent: agent.clone(),
         });
     }

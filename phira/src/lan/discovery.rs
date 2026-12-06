@@ -49,10 +49,8 @@ impl LanDiscovery {
     /// 创建新的发现器
     pub fn new() -> Result<Self> {
         // 绑定随机端口，避免多个实例 / 多次创建时端口冲突
-        let socket = UdpSocket::bind(("0.0.0.0", 0))
-            .with_context(|| "Failed to bind UDP socket for LAN discovery")?;
-        socket.set_broadcast(true)
-            .with_context(|| "Failed to enable broadcast on UDP socket")?;
+        let socket = UdpSocket::bind(("0.0.0.0", 0)).with_context(|| "Failed to bind UDP socket for LAN discovery")?;
+        socket.set_broadcast(true).with_context(|| "Failed to enable broadcast on UDP socket")?;
         // 设置读超时，使后台线程能周期性醒来检查退出标志并释放 socket
         let _ = socket.set_read_timeout(Some(Duration::from_millis(500)));
 
@@ -80,11 +78,10 @@ impl LanDiscovery {
                 let discover_msg = LanMessage::Discover {
                     version: env!("CARGO_PKG_VERSION").to_string(),
                 };
-                let msg_bytes = serde_json::to_string(&discover_msg)
-                    .unwrap_or_else(|e| {
-                        warn!("Failed to serialize discover message: {}", e);
-                        String::new()
-                    });
+                let msg_bytes = serde_json::to_string(&discover_msg).unwrap_or_else(|e| {
+                    warn!("Failed to serialize discover message: {}", e);
+                    String::new()
+                });
 
                 if let Err(e) = socket.send_to(msg_bytes.as_bytes(), "255.255.255.255:27015") {
                     warn!("Failed to send discovery request: {}", e);
@@ -99,7 +96,18 @@ impl LanDiscovery {
                         let msg_str = String::from_utf8_lossy(&buf[..n]);
                         info!("Received {} bytes from {}: {}", n, addr, msg_str.trim());
                         if let Ok(msg) = serde_json::from_str::<LanMessage>(&msg_str) {
-                            if let LanMessage::DiscoverResponse { name: server_name, room_id, room_name, host_name, player_count, max_players, waiting_for_players, started, address } = msg {
+                            if let LanMessage::DiscoverResponse {
+                                name: server_name,
+                                room_id,
+                                room_name,
+                                host_name,
+                                player_count,
+                                max_players,
+                                waiting_for_players,
+                                started,
+                                address,
+                            } = msg
+                            {
                                 // 房主返回的 address 只含 TCP 端口，这里用 UDP 包的来源 IP 拼接成完整地址
                                 let address = format!("{}:{}", addr.ip(), address);
                                 let server = ServerInfo {

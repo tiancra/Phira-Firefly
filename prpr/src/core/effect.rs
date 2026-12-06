@@ -2,7 +2,7 @@ use super::{Anim, Resource, Tweenable};
 use crate::ext::{get_viewport, screen_aspect};
 use anyhow::{anyhow, bail, Result};
 use macroquad::prelude::*;
-use miniquad::UniformType;
+use miniquad::{UniformDesc, UniformType};
 use once_cell::sync::Lazy;
 use phf::phf_map;
 use regex::Regex;
@@ -38,14 +38,14 @@ impl UniformValue for Color {
 }
 
 pub trait Uniform {
-    fn uniform_pair(&self) -> (String, UniformType);
+    fn uniform_pair(&self) -> UniformDesc;
     fn set_time(&mut self, t: f64);
     fn apply(&self, material: &Material);
 }
 
 impl<T: UniformValue> Uniform for (String, T) {
-    fn uniform_pair(&self) -> (String, UniformType) {
-        (self.0.clone(), T::UNIFORM_TYPE)
+    fn uniform_pair(&self) -> UniformDesc {
+        UniformDesc::new(&self.0, T::UNIFORM_TYPE)
     }
 
     fn set_time(&mut self, _t: f64) {}
@@ -56,8 +56,8 @@ impl<T: UniformValue> Uniform for (String, T) {
 }
 
 impl<T: UniformValue + Tweenable> Uniform for (String, Anim<T>) {
-    fn uniform_pair(&self) -> (String, UniformType) {
-        (self.0.clone(), T::UNIFORM_TYPE)
+    fn uniform_pair(&self) -> UniformDesc {
+        UniformDesc::new(&self.0, T::UNIFORM_TYPE)
     }
 
     fn set_time(&mut self, t: f64) {
@@ -110,17 +110,17 @@ impl Effect {
             .collect::<Result<Vec<Box<dyn Uniform>>>>()?;
         let mut ocurred_uniforms = HashSet::new();
         let mut new_uniforms = Vec::new();
-        let mut add_uniform = |(name, its_type): (String, UniformType)| {
-            if ocurred_uniforms.insert(name.clone()) {
-                new_uniforms.push((name, its_type));
+        let mut add_uniform = |uniform: UniformDesc| {
+            if ocurred_uniforms.insert(uniform.name.clone()) {
+                new_uniforms.push(uniform);
             }
         };
         for def in &defaults {
             add_uniform(def.uniform_pair());
         }
-        add_uniform(("time".to_owned(), UniformType::Float1));
-        add_uniform(("screenSize".to_owned(), UniformType::Float2));
-        add_uniform(("UVScale".to_owned(), UniformType::Float2));
+        add_uniform(UniformDesc::new("time", UniformType::Float1));
+        add_uniform(UniformDesc::new("screenSize", UniformType::Float2));
+        add_uniform(UniformDesc::new("UVScale", UniformType::Float2));
         for u in &uniforms {
             add_uniform(u.uniform_pair());
         }
@@ -129,8 +129,10 @@ impl Effect {
             t: f64::NEG_INFINITY,
             defaults,
             material: load_material(
-                VERTEX_SHADER,
-                shader,
+                ShaderSource::Glsl {
+                    vertex: VERTEX_SHADER,
+                    fragment: shader,
+                },
                 MaterialParams {
                     uniforms: new_uniforms,
                     textures: vec!["screenTexture".to_owned()],
@@ -168,16 +170,16 @@ impl Effect {
         self.material.set_uniform("time", self.t as f32);
         let target = res.chart_target.as_mut().unwrap();
         target.swap();
-        let tex = target.old().texture;
-        self.material.set_texture("screenTexture", tex);
+        let tex = target.old().texture.clone();
+        self.material.set_texture("screenTexture", tex.clone());
         let screen_dim = vec2(tex.width(), tex.height());
         self.material.set_uniform("screenSize", screen_dim);
-        gl.quad_gl.render_pass(Some(target.output().render_pass));
+        gl.quad_gl.render_pass(Some(target.output().render_pass.raw_miniquad_id()));
 
         let vp = get_viewport();
         self.material.set_uniform("UVScale", vec2(vp.2 as _, vp.3 as _) / screen_dim);
 
-        gl_use_material(self.material);
+        gl_use_material(&self.material);
         let top = 1. / if self.global { screen_aspect() } else { res.aspect_ratio };
         draw_rectangle(-1., -top, 2., top * 2., WHITE);
         gl_use_default_material();
@@ -185,9 +187,7 @@ impl Effect {
 }
 
 impl Drop for Effect {
-    fn drop(&mut self) {
-        self.material.delete();
-    }
+    fn drop(&mut self) {}
 }
 
 const VERTEX_SHADER: &str = r#"#version 100

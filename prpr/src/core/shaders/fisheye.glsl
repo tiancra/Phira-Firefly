@@ -14,6 +14,10 @@ void main() {
   vec2 m = vec2(0.5, 0.5 / aspect);
   vec2 d = p - m;
   float r = sqrt(dot(d, d));
+  if (r < 0.00001) {
+    gl_FragColor = texture2D(screenTexture, uv);
+    return;
+  }
 
   float new_power = (2.0 * 3.141592 / (2.0 * sqrt(dot(m, m)))) * power;
 

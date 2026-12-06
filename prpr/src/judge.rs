@@ -1,4 +1,4 @@
-﻿//! Judgement system
+//! Judgement system
 
 use crate::{
     config::Config,
@@ -320,6 +320,10 @@ impl JudgeInner {
     pub fn counts(&self) -> [u32; 4] {
         self.counts
     }
+
+    pub fn shiny_perfect(&self) -> u32 {
+        self.shiny_perfect
+    }
 }
 
 #[rustfmt::skip]
@@ -408,10 +412,7 @@ impl Judge {
 
             key_down_count: 0,
 
-            inner: JudgeInner::new(
-                chart.lines.iter().map(|it| it.notes.iter().filter(|it| !it.fake).count() as u32).sum(),
-                xcsim,
-            ),
+            inner: JudgeInner::new(chart.lines.iter().map(|it| it.notes.iter().filter(|it| !it.fake).count() as u32).sum(), xcsim),
             judgements: RefCell::new(Vec::new()),
 
             limit_perfect,
@@ -983,7 +984,13 @@ impl Judge {
             {
                 let note = &mut chart.lines[line_id].notes[id as usize];
                 let dt = (t - note.time).abs() / spd;
-                if dt <= if matches!(note.kind, NoteKind::Click) { self.limit_bad } else { self.limit_good } {
+                if dt
+                    <= if matches!(note.kind, NoteKind::Click) {
+                        self.limit_bad
+                    } else {
+                        self.limit_good
+                    }
+                {
                     match note.kind {
                         NoteKind::Click => {
                             note.judge = JudgeStatus::Judged;
@@ -1417,6 +1424,11 @@ impl Judge {
     pub fn counts(&self) -> [u32; 4] {
         self.inner.counts()
     }
+
+    #[inline]
+    pub fn shiny_perfect(&self) -> u32 {
+        self.inner.shiny_perfect()
+    }
 }
 
 struct Handler {
@@ -1447,9 +1459,9 @@ fn button_to_id(button: MouseButton) -> u64 {
 }
 
 impl EventHandler for Handler {
-    fn update(&mut self, _: &mut miniquad::Context) {}
-    fn draw(&mut self, _: &mut miniquad::Context) {}
-    fn touch_event(&mut self, _: &mut miniquad::Context, phase: miniquad::TouchPhase, id: u64, x: f32, y: f32, time: f64) {
+    fn update(&mut self) {}
+    fn draw(&mut self) {}
+    fn touch_event(&mut self, phase: miniquad::TouchPhase, id: u64, x: f32, y: f32, time: f64) {
         self.status.touches.push(Touch {
             id,
             phase: phase.into(),
@@ -1458,12 +1470,12 @@ impl EventHandler for Handler {
         });
     }
 
-    fn mouse_wheel_event(&mut self, _ctx: &mut miniquad::Context, x: f32, y: f32) {
+    fn mouse_wheel_event(&mut self, x: f32, y: f32) {
         self.wheel.0 += x;
         self.wheel.1 += y;
     }
 
-    fn mouse_button_down_event(&mut self, _ctx: &mut miniquad::Context, button: MouseButton, x: f32, y: f32) {
+    fn mouse_button_down_event(&mut self, button: MouseButton, x: f32, y: f32) {
         self.status.touches.push(Touch {
             id: button_to_id(button),
             phase: TouchPhase::Started,
@@ -1472,7 +1484,7 @@ impl EventHandler for Handler {
         });
     }
 
-    fn mouse_button_up_event(&mut self, _ctx: &mut miniquad::Context, button: MouseButton, x: f32, y: f32) {
+    fn mouse_button_up_event(&mut self, button: MouseButton, x: f32, y: f32) {
         self.status.touches.push(Touch {
             id: button_to_id(button),
             phase: TouchPhase::Ended,
@@ -1481,14 +1493,14 @@ impl EventHandler for Handler {
         });
     }
 
-    fn key_down_event(&mut self, _ctx: &mut miniquad::Context, _keycode: KeyCode, _keymods: miniquad::KeyMods, repeat: bool) {
+    fn key_down_event(&mut self, _keycode: KeyCode, _keymods: miniquad::KeyMods, repeat: bool) {
         if !repeat {
             self.status.key_delta += 1;
             self.status.keys_down += 1;
         }
     }
 
-    fn key_up_event(&mut self, _ctx: &mut miniquad::Context, _keycode: KeyCode, _keymods: miniquad::KeyMods) {
+    fn key_up_event(&mut self, _keycode: KeyCode, _keymods: miniquad::KeyMods) {
         self.status.key_delta -= 1;
     }
 }

@@ -773,7 +773,7 @@ async fn parse_judge_line(
                 let events = parse_gif_events(r, events, bezier_map, &frames).with_context(|| ptl!("gif-events-parse-failed"))?;
                 JudgeLineKind::TextureGif(events, frames, rpe.texture.clone())
             } else if let Some(texture) = line_texture_map.get(&rpe.texture) {
-                debug!("texture {} reused, id: {}", rpe.texture.clone(), texture.clone().into_inner().raw_miniquad_texture_handle().gl_internal_id());
+                debug!("texture {} reused", rpe.texture);
                 JudgeLineKind::Texture(texture.clone(), rpe.texture.clone())
             } else {
                 let texture = SafeTexture::from(image::load_from_memory(
@@ -786,7 +786,7 @@ async fn parse_judge_line(
                 JudgeLineKind::Texture(texture, rpe.texture.clone())
             }
         } else if let Some(texture) = line_texture_map.get(&rpe.texture) {
-            debug!("texture {} reused, id: {}", rpe.texture.clone(), texture.clone().into_inner().raw_miniquad_texture_handle().gl_internal_id());
+            debug!("texture {} reused", rpe.texture);
             JudgeLineKind::Texture(texture.clone(), rpe.texture.clone())
         } else {
             let texture = SafeTexture::from(image::load_from_memory(

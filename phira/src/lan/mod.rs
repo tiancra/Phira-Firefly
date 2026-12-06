@@ -1,19 +1,19 @@
 //! 局域网联机模块
 
-pub mod protocol;
-pub mod discovery;
-pub mod server;
 pub mod client;
-pub mod ui;
+pub mod discovery;
 pub mod file_server;
+pub mod protocol;
+pub mod server;
+pub mod ui;
 pub mod waiting_ui;
 
-pub use protocol::*;
-pub use discovery::*;
-pub use server::*;
 pub use client::*;
-pub use ui::*;
+pub use discovery::*;
 pub use file_server::*;
+pub use protocol::*;
+pub use server::*;
+pub use ui::*;
 pub use waiting_ui::*;
 
 use std::net::{TcpListener, UdpSocket};
@@ -61,8 +61,7 @@ fn pick_free_port() -> anyhow::Result<u16> {
 /// 使同一局域网内的其它客户端（包括本机多开）能搜索到本房间。
 fn start_discovery_response(config: LanConfig, host_name: String) -> anyhow::Result<()> {
     use anyhow::Context;
-    let socket = UdpSocket::bind(("0.0.0.0", LAN_BROADCAST_PORT))
-        .with_context(|| "Failed to bind UDP discovery listener")?;
+    let socket = UdpSocket::bind(("0.0.0.0", LAN_BROADCAST_PORT)).with_context(|| "Failed to bind UDP discovery listener")?;
     socket.set_broadcast(true)?;
     thread::spawn(move || {
         let mut buf = [0u8; 4096];
@@ -125,11 +124,7 @@ pub enum LanState {
     /// 正在发现服务器
     Discovering,
     /// 已连接到房间
-    Connected {
-        room_id: u32,
-        is_host: bool,
-        members: Vec<String>,
-    },
+    Connected { room_id: u32, is_host: bool, members: Vec<String> },
     /// 游戏中
     InGame {
         room_id: u32,
@@ -199,7 +194,7 @@ impl LanManager {
         self.my_name = player_name.clone();
         let mut client = LanClient::new(server_addr);
         client.connect()?;
-        
+
         // 发送加入请求
         client.send_message(LanMessage::Join {
             room_id: 0, // 简化处理
@@ -328,7 +323,12 @@ impl LanManager {
     /// 开始游戏：房主启动谱面下载服务器并广播，成员从房主设备下载谱面
     pub fn start_game(&mut self, waiting_for_players: bool, chart_path: Option<String>) -> Result<(), anyhow::Error> {
         if let Some(client) = &mut self.client {
-            client.send_message(LanMessage::StartGame { waiting_for_players, chart_path: None, server_addr: None, chart_id: None })?;
+            client.send_message(LanMessage::StartGame {
+                waiting_for_players,
+                chart_path: None,
+                server_addr: None,
+                chart_id: None,
+            })?;
         }
         if let Some(server) = &self.server {
             info!("Host starting game (waiting_for_players={})", waiting_for_players);
@@ -425,9 +425,7 @@ impl LanManager {
 
     /// 房主是否开启“等待其他玩家”（成员据此决定是否需点准备）
     pub fn is_waiting(&self) -> bool {
-        self.client
-            .as_ref()
-            .is_some_and(|c| c.is_waiting_for_players())
+        self.client.as_ref().is_some_and(|c| c.is_waiting_for_players())
     }
 
     /// 更新发声设备设置

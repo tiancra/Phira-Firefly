@@ -361,7 +361,13 @@ impl TagsDialog {
                             let r = Rect::new(bx, by, btn_w, bh);
                             self.btn_confirm.render_shadow(ui, r, t, |ui, path| {
                                 ui.fill_path(&path, accent);
-                                ui.text(tl!("confirm")).pos(r.center().x, r.center().y).anchor(0.5, 0.5).no_baseline().size(0.42).color(WHITE).draw();
+                                ui.text(tl!("confirm"))
+                                    .pos(r.center().x, r.center().y)
+                                    .anchor(0.5, 0.5)
+                                    .no_baseline()
+                                    .size(0.42)
+                                    .color(WHITE)
+                                    .draw();
                             });
                             bx -= btn_pad + btn_w;
                             let r = Rect::new(bx, by, btn_w, bh);
@@ -369,13 +375,25 @@ impl TagsDialog {
                                 let p = r.rounded(0.008);
                                 ui.fill_path(&p, body_bg);
                                 ui.stroke_path(&p, 0.005, border_col);
-                                ui.text(tl!("cancel")).pos(r.center().x, r.center().y).anchor(0.5, 0.5).no_baseline().size(0.42).color(dark_text).draw();
+                                ui.text(tl!("cancel"))
+                                    .pos(r.center().x, r.center().y)
+                                    .anchor(0.5, 0.5)
+                                    .no_baseline()
+                                    .size(0.42)
+                                    .color(dark_text)
+                                    .draw();
                             });
                         } else {
                             let r = Rect::new(wr.x + btn_pad, wr.bottom() - btn_pad - bh, wr.w - btn_pad * 2., bh);
                             self.btn_rating.render_shadow(ui, r, t, |ui, path| {
                                 ui.fill_path(&path, accent);
-                                ui.text(tl!("filter-by-rating")).pos(r.center().x, r.center().y).anchor(0.5, 0.5).no_baseline().size(0.42).color(WHITE).draw();
+                                ui.text(tl!("filter-by-rating"))
+                                    .pos(r.center().x, r.center().y)
+                                    .anchor(0.5, 0.5)
+                                    .no_baseline()
+                                    .size(0.42)
+                                    .color(WHITE)
+                                    .draw();
                             });
                         }
                         return;

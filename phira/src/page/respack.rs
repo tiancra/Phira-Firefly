@@ -307,8 +307,20 @@ impl Page for ResPackPage {
             let active = self.index;
             s.render_fader(ui, |ui| {
                 ui.fill_path(&br.feather(-0.004).rounded(0.02), Color::new(1.0, 0.58, 0.706, 0.14));
-                ui.text("\u{2190}").pos(br.center().x, br.center().y).anchor(0.5, 0.5).no_baseline().size(0.5).color(accent).draw();
-                ui.text(format!("\u{2661} {}", tl!("label"))).pos(br.right() + 0.03, full.y + 0.075).anchor(0., 0.5).no_baseline().size(0.74).color(accent).draw();
+                ui.text("\u{2190}")
+                    .pos(br.center().x, br.center().y)
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
+                ui.text(format!("\u{2661} {}", tl!("label")))
+                    .pos(br.right() + 0.03, full.y + 0.075)
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.74)
+                    .color(accent)
+                    .draw();
                 self.btns_scroll.size((full.w, gh));
                 ui.scope(|ui| {
                     ui.dx(full.x);
@@ -324,9 +336,20 @@ impl Page for ResPackPage {
                                 ui.fill_path(&path, if chosen { Color::new(0.37, 0.185, 0.265, 0.99) } else { sidebar_bg });
                                 ui.stroke_path(&path, 0.003, if chosen { accent } else { border_c });
                                 ui.fill_path(&Rect::new(rr.x + 0.018, rr.y + 0.02, 0.006, chh - 0.04).rounded(0.003), accent);
-                                ui.text(&item.name).pos(rr.x + 0.036, rr.center().y - 0.012).no_baseline().max_width(rr.w - 0.05).size(0.5).color(dark_text).draw();
+                                ui.text(&item.name)
+                                    .pos(rr.x + 0.036, rr.center().y - 0.012)
+                                    .no_baseline()
+                                    .max_width(rr.w - 0.05)
+                                    .size(0.5)
+                                    .color(dark_text)
+                                    .draw();
                                 if chosen {
-                                    ui.text("\u{2661} Active").pos(rr.x + 0.036, rr.center().y + 0.035).no_baseline().size(0.3).color(muted_text).draw();
+                                    ui.text("\u{2661} Active")
+                                        .pos(rr.x + 0.036, rr.center().y + 0.035)
+                                        .no_baseline()
+                                        .size(0.3)
+                                        .color(muted_text)
+                                        .draw();
                                 }
                             });
                         }
@@ -336,7 +359,13 @@ impl Page for ResPackPage {
                         self.import_btn.render_shadow(ui, ir, t, |ui, path| {
                             ui.fill_path(&path, Color::new(0.20, 0.10, 0.155, 0.9));
                             ui.stroke_path(&path, 0.003, border_c);
-                            ui.text("＋ Import").pos(ir.center().x, ir.center().y).anchor(0.5, 0.5).no_baseline().size(0.5).color(accent).draw();
+                            ui.text("＋ Import")
+                                .pos(ir.center().x, ir.center().y)
+                                .anchor(0.5, 0.5)
+                                .no_baseline()
+                                .size(0.5)
+                                .color(accent)
+                                .draw();
                         });
                         let rows = (count + 1).div_ceil(cols);
                         (full.w, rows as f32 * (chh + gap) + 0.02)
@@ -356,14 +385,32 @@ impl Page for ResPackPage {
                     let title_r = Rect::new(cr.x, cr.y, cr.w, title_h);
                     ui.fill_path(&Rect::new(cr.x, cr.y, cr.w, title_h + rad).rounded(rad), accent);
                     let cb = Rect::new(cr.right() - 0.065, cr.y + 0.016, 0.05, title_h - 0.032);
-                    ui.text("\u{2715}").pos(cb.center().x, cb.center().y).anchor(0.5, 0.5).no_baseline().size(0.5).color(WHITE).draw();
+                    ui.text("\u{2715}")
+                        .pos(cb.center().x, cb.center().y)
+                        .anchor(0.5, 0.5)
+                        .no_baseline()
+                        .size(0.5)
+                        .color(WHITE)
+                        .draw();
                     self.close_btn.set(ui, cb);
                     let item = &self.items[self.index];
-                    ui.text(&item.name).pos(cr.x + 0.02, title_r.center().y).anchor(0., 0.5).no_baseline().size(0.44).color(WHITE).draw();
+                    ui.text(&item.name)
+                        .pos(cr.x + 0.02, title_r.center().y)
+                        .anchor(0., 0.5)
+                        .no_baseline()
+                        .size(0.44)
+                        .color(WHITE)
+                        .draw();
 
                     if let Some(pack) = &item.loaded {
                         let sl_y = cr.y + title_h + 0.025;
-                        ui.text("Preview").pos(cr.x + 0.025, sl_y).anchor(0., 0.).no_baseline().size(0.38).color(muted_text).draw();
+                        ui.text("Preview")
+                            .pos(cr.x + 0.025, sl_y)
+                            .anchor(0., 0.)
+                            .no_baseline()
+                            .size(0.38)
+                            .color(muted_text)
+                            .draw();
                         ui.fill_rect(Rect::new(cr.x + 0.025, sl_y + 0.038, cr.w - 0.05, 0.002), border_c);
 
                         let width = 0.16;
@@ -373,33 +420,34 @@ impl Page for ResPackPage {
                             let y = r.y;
                             r.h = tex.height() / tex.width() * r.w;
                             r.y = y - r.h / 2.;
-                            ui.fill_rect(r, (tex, r, ScaleType::Fit));
+                            ui.fill_rect(r, (tex.clone(), r, ScaleType::Fit));
                             r.x += r.w * 1.8;
                             r.w *= mh.width() / tex.width();
                             r.x -= r.w / 2.;
                             r.h = mh.height() / mh.width() * r.w;
                             r.y = y - r.h / 2.;
-                            ui.fill_rect(r, (mh, r, ScaleType::Fit));
+                            ui.fill_rect(r, (mh.clone(), r, ScaleType::Fit));
                         };
                         let avail_h = cr.h - title_h - 0.09 - 0.1;
                         let sp = (avail_h - 0.1) / 2.;
-                        draw(r, *pack.note_style.click, *pack.note_style_mh.click);
+                        draw(r, pack.note_style.click.clone().into_inner(), pack.note_style_mh.click.clone().into_inner());
                         r.y += sp;
-                        draw(r, *pack.note_style.drag, *pack.note_style_mh.drag);
+                        draw(r, pack.note_style.drag.clone().into_inner(), pack.note_style_mh.drag.clone().into_inner());
                         r.y += sp;
-                        draw(r, *pack.note_style.flick, *pack.note_style_mh.flick);
+                        draw(r, pack.note_style.flick.clone().into_inner(), pack.note_style_mh.flick.clone().into_inner());
 
                         let hold_x = cr.x + cr.w * 0.32;
                         let mut r = Rect::new(hold_x, preview_y, width, avail_h - 0.05);
                         let draw_hold = |mut r: Rect, style: &NoteStyle, width: f32| {
-                            let conv = |r: Rect, tex: &SafeTexture| Rect::new(r.x * tex.width(), r.y * tex.height(), r.w * tex.width(), r.h * tex.height());
+                            let conv =
+                                |r: Rect, tex: &SafeTexture| Rect::new(r.x * tex.width(), r.y * tex.height(), r.w * tex.width(), r.h * tex.height());
                             let tr = conv(style.hold_tail_rect(), &style.hold);
                             let factor = if pack.info.hold_compact { 0.5 } else { 1. };
                             let h = tr.h / tr.w * width;
                             let r2 = Rect::new(r.x, r.y - h * factor, width, h);
                             let r2 = ui.rect_to_global(r2);
                             draw_texture_ex(
-                                *style.hold,
+                                &*style.hold,
                                 r2.x,
                                 r2.y,
                                 semi_white(ui.alpha),
@@ -414,7 +462,7 @@ impl Page for ResPackPage {
                             let r2 = Rect::new(r.x, r.bottom() - h * (1. - factor), width, h);
                             let r2 = ui.rect_to_global(r2);
                             draw_texture_ex(
-                                *style.hold,
+                                &*style.hold,
                                 r2.x,
                                 r2.y,
                                 semi_white(ui.alpha),
@@ -428,9 +476,9 @@ impl Page for ResPackPage {
                             let r2 = ui.rect_to_global(r);
                             draw_texture_ex(
                                 if pack.info.hold_repeat {
-                                    **style.hold_body.as_ref().unwrap()
+                                    &**style.hold_body.as_ref().unwrap()
                                 } else {
-                                    *style.hold
+                                    &*style.hold
                                 },
                                 r2.x,
                                 r2.y,
@@ -462,9 +510,9 @@ impl Page for ResPackPage {
                         let rnd = t.div_euclid(inter);
                         let irnd = rnd as u32;
                         let tex = match irnd % 3 {
-                            0 => *pack.note_style.click,
-                            1 => *pack.note_style.drag,
-                            2 => *pack.note_style.flick,
+                            0 => pack.note_style.click.clone().into_inner(),
+                            1 => pack.note_style.drag.clone().into_inner(),
+                            2 => pack.note_style.flick.clone().into_inner(),
                             _ => unreachable!(),
                         };
                         let anim_cx = cr.x + cr.w * 0.72;
@@ -489,7 +537,13 @@ impl Page for ResPackPage {
                         }
 
                         let lx = cr.x + 0.025;
-                        ui.text(&item.name).pos(lx, cr.bottom() - 0.055).anchor(0., 1.).max_width(cr.right() - lx - 0.3).size(0.9).color(dark_text).draw();
+                        ui.text(&item.name)
+                            .pos(lx, cr.bottom() - 0.055)
+                            .anchor(0., 1.)
+                            .max_width(cr.right() - lx - 0.3)
+                            .size(0.9)
+                            .color(dark_text)
+                            .draw();
                     } else {
                         let ct = cr.center();
                         ui.loading(ct.x, ct.y, t, WHITE, ());
@@ -504,7 +558,7 @@ impl Page for ResPackPage {
                     self.delete_btn.render_shadow(ui, tr, t, |ui, path| {
                         ui.fill_path(&path, btn_bg);
                         let r = tr.feather(-0.018);
-                        ui.fill_rect(r, (*self.icons.delete, r, ScaleType::Fit));
+                        ui.fill_rect(r, (self.icons.delete.clone().into_inner(), r, ScaleType::Fit));
                     });
                     if item_loaded {
                         bx -= btn_s + 0.012;
@@ -512,7 +566,7 @@ impl Page for ResPackPage {
                         self.info_btn.render_shadow(ui, tr, t, |ui, path| {
                             ui.fill_path(&path, btn_bg);
                             let r = tr.feather(-0.018);
-                            ui.fill_rect(r, (*self.icons.info, r, ScaleType::Fit));
+                            ui.fill_rect(r, (self.icons.info.clone().into_inner(), r, ScaleType::Fit));
                         });
                     }
                 });
@@ -558,20 +612,20 @@ impl Page for ResPackPage {
                     let y = r.y;
                     r.h = tex.height() / tex.width() * r.w;
                     r.y = y - r.h / 2.;
-                    ui.fill_rect(r, (tex, r, ScaleType::Fit));
+                    ui.fill_rect(r, (tex.clone(), r, ScaleType::Fit));
                     r.x += r.w * 1.8;
                     r.w *= mh.width() / tex.width();
                     r.x -= r.w / 2.;
                     r.h = mh.height() / mh.width() * r.w;
                     r.y = y - r.h / 2.;
-                    ui.fill_rect(r, (mh, r, ScaleType::Fit));
+                    ui.fill_rect(r, (mh.clone(), r, ScaleType::Fit));
                 };
                 let sp = (cr.h - 0.4) / 2.;
-                draw(r, *pack.note_style.click, *pack.note_style_mh.click);
+                draw(r, pack.note_style.click.clone().into_inner(), pack.note_style_mh.click.clone().into_inner());
                 r.y += sp;
-                draw(r, *pack.note_style.drag, *pack.note_style_mh.drag);
+                draw(r, pack.note_style.drag.clone().into_inner(), pack.note_style_mh.drag.clone().into_inner());
                 r.y += sp;
-                draw(r, *pack.note_style.flick, *pack.note_style_mh.flick);
+                draw(r, pack.note_style.flick.clone().into_inner(), pack.note_style_mh.flick.clone().into_inner());
                 let mut r = Rect::new(0.1, cr.y + 0.1, width, cr.h - 0.38);
                 let draw = |mut r: Rect, style: &NoteStyle, width: f32| {
                     let conv = |r: Rect, tex: &SafeTexture| Rect::new(r.x * tex.width(), r.y * tex.height(), r.w * tex.width(), r.h * tex.height());
@@ -581,7 +635,7 @@ impl Page for ResPackPage {
                     let r2 = Rect::new(r.x, r.y - h * factor, width, h);
                     let r2 = ui.rect_to_global(r2);
                     draw_texture_ex(
-                        *style.hold,
+                        &*style.hold,
                         r2.x,
                         r2.y,
                         semi_white(ui.alpha),
@@ -596,7 +650,7 @@ impl Page for ResPackPage {
                     let r2 = Rect::new(r.x, r.bottom() - h * (1. - factor), width, h);
                     let r2 = ui.rect_to_global(r2);
                     draw_texture_ex(
-                        *style.hold,
+                        &*style.hold,
                         r2.x,
                         r2.y,
                         semi_white(ui.alpha),
@@ -610,9 +664,9 @@ impl Page for ResPackPage {
                     let r2 = ui.rect_to_global(r);
                     draw_texture_ex(
                         if pack.info.hold_repeat {
-                            **style.hold_body.as_ref().unwrap()
+                            &**style.hold_body.as_ref().unwrap()
                         } else {
-                            *style.hold
+                            &*style.hold
                         },
                         r2.x,
                         r2.y,
@@ -644,9 +698,9 @@ impl Page for ResPackPage {
                 let rnd = t.div_euclid(inter);
                 let irnd = rnd as u32;
                 let tex = match irnd % 3 {
-                    0 => *pack.note_style.click,
-                    1 => *pack.note_style.drag,
-                    2 => *pack.note_style.flick,
+                    0 => pack.note_style.click.clone().into_inner(),
+                    1 => pack.note_style.drag.clone().into_inner(),
+                    2 => pack.note_style.flick.clone().into_inner(),
                     _ => unreachable!(),
                 };
                 let st = r.y + 0.06;
@@ -658,7 +712,7 @@ impl Page for ResPackPage {
                     let y = st + (line - st) * p;
                     let h = tex.height() / tex.width() * width;
                     let r = Rect::new(cx - width / 2., y - h / 2., width, h);
-                    ui.fill_rect(r, (tex, r, ScaleType::Fit));
+                    ui.fill_rect(r, (tex.clone(), r, ScaleType::Fit));
                 } else if irnd != self.last_round {
                     if let Some(emitter) = &mut self.emitter {
                         emitter.emit_at(vec2(cx, line), 0., pack.info.fx_perfect());
@@ -683,14 +737,14 @@ impl Page for ResPackPage {
             self.delete_btn.render_shadow(ui, tr, t, |ui, path| {
                 ui.fill_path(&path, semi_black(0.2));
                 let r = tr.feather(-0.02);
-                ui.fill_rect(r, (*self.icons.delete, r, ScaleType::Fit));
+                ui.fill_rect(r, (self.icons.delete.clone().into_inner(), r, ScaleType::Fit));
             });
             if item.loaded.is_some() {
                 tr.x -= tr.w + 0.02;
                 self.info_btn.render_shadow(ui, tr, t, |ui, path| {
                     ui.fill_path(&path, semi_black(0.2));
                     let r = tr.feather(-0.02);
-                    ui.fill_rect(r, (*self.icons.info, r, ScaleType::Fit));
+                    ui.fill_rect(r, (self.icons.info.clone().into_inner(), r, ScaleType::Fit));
                 });
             }
         });

@@ -142,7 +142,8 @@ impl Page for OffsetPage {
                     rks: it.rks,
                     historic_best: 0,
                 });
-                let scene = LoadingScene::new(GameMode::OffsetTrial, info, config, fs, player, None, None, None, false, None, None, Some(preload)).await?;
+                let scene =
+                    LoadingScene::new(GameMode::OffsetTrial, info, config, fs, player, None, None, None, false, None, None, Some(preload)).await?;
                 Ok(NextScene::Overlay(Box::new(scene)))
             }));
             return Ok(true);
@@ -181,14 +182,21 @@ impl Page for OffsetPage {
     fn render(&mut self, ui: &mut Ui, s: &mut SharedState) -> Result<()> {
         if prpr::ui::PREFER_ALT_UI.load(std::sync::atomic::Ordering::Relaxed) {
             let top = ui.top;
-            let title = ui.text("Offset")
+            let title = ui
+                .text("Offset")
                 .pos(-0.9, -top + 0.10)
-                .anchor(0., 0.5).no_baseline().size(0.9)
-                .color(Color::new(1.0, 0.93, 0.96, 1.0)).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.9)
+                .color(Color::new(1.0, 0.93, 0.96, 1.0))
+                .draw();
             ui.text("\u{2665}")
                 .pos(title.right() + 0.028, title.center().y)
-                .anchor(0., 0.5).no_baseline().size(0.5)
-                .color(Color::new(1.0, 0.58, 0.706, 1.0)).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.5)
+                .color(Color::new(1.0, 0.58, 0.706, 1.0))
+                .draw();
             ui.fill_rect(Rect::new(-0.9, -top + 0.012, 0.13, 0.006), Color::new(1.0, 0.58, 0.706, 0.9));
         }
         let t = s.t;
@@ -223,7 +231,7 @@ impl Page for OffsetPage {
                 let w = NOTE_WIDTH_RATIO_BASE as f32 * config.note_scale * 2.;
                 let h = w * self.click.height() / self.click.width();
                 let r = Rect::new(ct.0 - w / 2., ny, w, h);
-                ui.fill_rect(r, (*self.click, r, ScaleType::Fit));
+                ui.fill_rect(r, (self.click.clone().into_inner(), r, ScaleType::Fit));
                 self.cali_last = true;
             } else {
                 if self.cali_last {

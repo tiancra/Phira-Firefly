@@ -9,7 +9,7 @@ use crate::{
     scene::game::SimpleRecord,
     task::Task,
     time::TimeManager,
-    ui::{clip_rounded_rect, rounded_rect_shadow, LoadingParams, ShadowConfig, Ui, PREFER_REDUCED_MOTION, PREFER_ALT_UI},
+    ui::{clip_rounded_rect, rounded_rect_shadow, LoadingParams, ShadowConfig, Ui, PREFER_ALT_UI, PREFER_REDUCED_MOTION},
 };
 use ::rand::{seq::SliceRandom, thread_rng};
 use anyhow::{Context, Result};
@@ -43,7 +43,13 @@ fn draw_illustration(tex: Texture2D, x: f32, y: f32, w: f32, h: f32, color: Colo
 
 /// 与 xcsim 的 `ext::draw_text_aligned_opt_width` 等价：对齐绘制，超出 `max_width` 时裁切（不缩小字号）。
 fn draw_text_aligned_clip(ui: &mut Ui, text: &str, x: f32, y: f32, anchor: (f32, f32), size: f32, color: Color, max_width: f32) -> Rect {
-    ui.text(text).pos(x, y).anchor(anchor.0, anchor.1).size(size).color(color).max_width(max_width).draw()
+    ui.text(text)
+        .pos(x, y)
+        .anchor(anchor.0, anchor.1)
+        .size(size)
+        .color(color)
+        .max_width(max_width)
+        .draw()
 }
 
 pub type UploadFn = Arc<dyn Fn(Vec<u8>) -> Task<Result<RecordUpdateState>>>;
@@ -292,9 +298,9 @@ impl Scene for LoadingScene {
         let asp = -cam.zoom.y;
         let top = 1. / asp;
         let t = tm.now() as f32;
-        cam.render_target = self.target;
+        cam.render_target = self.target.clone();
         set_camera(&cam);
-        draw_background(*self.background, ui.viewport);
+        draw_background(self.background.clone().into_inner(), ui.viewport);
 
         ui.alpha((t / FADE_IN_TIME).min(1.), |ui| {
             if PREFER_ALT_UI.load(Ordering::Relaxed) {
@@ -311,63 +317,68 @@ impl Scene for LoadingScene {
                 let mat = Mat4::from_translation(vec3(dx, 0., 0.));
                 ui.with_gl(mat, |ui| {
                     let vo = -top / 10.;
-                let voi = -top / 8.5;
-                let r = draw_illustration(*self.illustration, 0.380, voi, 1.03, 1.0, WHITE);
-                let h1 = r.h / 3.55;
-                let main = Rect::new(-0.87, vo - h1 / 2. - top / 10., 0.768, h1);
-                draw_parallelogram(main, None, Color::new(0., 0., 0., 0.6), false);
-                let p1 = (main.x + main.w * 0.085, main.y + main.h * 0.35 + 0.025);
-                let p2 = (main.x + main.w * 0.09, main.y + main.h * 0.74 - 0.0125);
-                draw_text_aligned_clip(ui, &self.info.name, p1.0, p1.1, (0., 1.), 0.73, WHITE, main.w * 0.65);
-                draw_text_aligned_clip(ui, &self.info.composer, p2.0, p2.1, (0., 0.), 0.363, WHITE, main.w * 0.60);
+                    let voi = -top / 8.5;
+                    let r = draw_illustration(self.illustration.clone().into_inner(), 0.380, voi, 1.03, 1.0, WHITE);
+                    let h1 = r.h / 3.55;
+                    let main = Rect::new(-0.87, vo - h1 / 2. - top / 10., 0.768, h1);
+                    draw_parallelogram(main, None, Color::new(0., 0., 0., 0.6), false);
+                    let p1 = (main.x + main.w * 0.085, main.y + main.h * 0.35 + 0.025);
+                    let p2 = (main.x + main.w * 0.09, main.y + main.h * 0.74 - 0.0125);
+                    draw_text_aligned_clip(ui, &self.info.name, p1.0, p1.1, (0., 1.), 0.73, WHITE, main.w * 0.65);
+                    draw_text_aligned_clip(ui, &self.info.composer, p2.0, p2.1, (0., 0.), 0.363, WHITE, main.w * 0.60);
 
-                // 难度板（白色平行四边形）
-                let ext = 0.04;
-                let sub = Rect::new(main.x + main.w * 0.724, main.y - main.h * ext, main.w * 0.25, main.h * (1. + ext * 2.));
-                let mut ct = sub.center();
-                ct.x += sub.w * 0.01;
-                ct.y += sub.h * 0.05;
-                draw_parallelogram(sub, None, WHITE, true);
-                // 等级文本：与 xcsim 一致 —— 大字取「最后一个空白词」里的数字（可带 . 和 ?），
-                // 小字取「第一个空白词」即难度类型。"IN Lv.14" → 大字 14 / 小字 IN
-                let lv_prefix = self.info.level.split_whitespace().next().unwrap_or("?");
-                let lv_num: String = self
-                    .info
-                    .level
-                    .split_whitespace()
-                    .last()
-                    .and_then(|w| {
-                        let i = w.find(|c: char| c.is_ascii_digit() || c == '?')?;
-                        Some(w[i..].chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '?').collect::<String>())
-                    })
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "?".to_owned());
-                draw_text_aligned_clip(ui, &lv_num, ct.x, ct.y + sub.h * 0.05, (0.5, 1.), 0.90, BLACK, main.w * 0.18);
-                // 首词自身不含数字时才画（"15.2" 这种没有难度前缀的写法就不会重复显示）
-                if !lv_prefix.chars().any(|c| c.is_ascii_digit()) {
-                    draw_text_aligned_clip(ui, lv_prefix, ct.x, ct.y + sub.h * 0.09, (0.5, 0.), 0.30, BLACK, main.w * 0.16);
-                }
+                    // 难度板（白色平行四边形）
+                    let ext = 0.04;
+                    let sub = Rect::new(main.x + main.w * 0.724, main.y - main.h * ext, main.w * 0.25, main.h * (1. + ext * 2.));
+                    let mut ct = sub.center();
+                    ct.x += sub.w * 0.01;
+                    ct.y += sub.h * 0.05;
+                    draw_parallelogram(sub, None, WHITE, true);
+                    // 等级文本：与 xcsim 一致 —— 大字取「最后一个空白词」里的数字（可带 . 和 ?），
+                    // 小字取「第一个空白词」即难度类型。"IN Lv.14" → 大字 14 / 小字 IN
+                    let lv_prefix = self.info.level.split_whitespace().next().unwrap_or("?");
+                    let lv_num: String = self
+                        .info
+                        .level
+                        .split_whitespace()
+                        .last()
+                        .and_then(|w| {
+                            let i = w.find(|c: char| c.is_ascii_digit() || c == '?')?;
+                            Some(
+                                w[i..]
+                                    .chars()
+                                    .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '?')
+                                    .collect::<String>(),
+                            )
+                        })
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| "?".to_owned());
+                    draw_text_aligned_clip(ui, &lv_num, ct.x, ct.y + sub.h * 0.05, (0.5, 1.), 0.90, BLACK, main.w * 0.18);
+                    // 首词自身不含数字时才画（"15.2" 这种没有难度前缀的写法就不会重复显示）
+                    if !lv_prefix.chars().any(|c| c.is_ascii_digit()) {
+                        draw_text_aligned_clip(ui, lv_prefix, ct.x, ct.y + sub.h * 0.09, (0.5, 0.), 0.30, BLACK, main.w * 0.16);
+                    }
 
-                // 谱师 / 画师
-                let w1 = 0.031;
-                let h2 = 0.030;
-                let tc = draw_text_aligned(ui, "Chart", main.x + main.w / 6.1, main.y + main.h * 1.32, (0., 0.), 0.253, WHITE);
-                let t1 = draw_text_aligned_clip(ui, &self.charter, tc.x, tc.y + top / 22., (0., 0.), 0.415, WHITE, 0.58);
-                let t2 = draw_text_aligned(ui, "Illustration", t1.x - w1, t1.y + t1.h + h2, (0., 0.), 0.253, WHITE);
-                draw_text_aligned_clip(ui, &self.info.illustrator, t2.x - 0.002, t2.y + top / 22., (0., 0.), 0.415, WHITE, 0.58);
+                    // 谱师 / 画师
+                    let w1 = 0.031;
+                    let h2 = 0.030;
+                    let tc = draw_text_aligned(ui, "Chart", main.x + main.w / 6.1, main.y + main.h * 1.32, (0., 0.), 0.253, WHITE);
+                    let t1 = draw_text_aligned_clip(ui, &self.charter, tc.x, tc.y + top / 22., (0., 0.), 0.415, WHITE, 0.58);
+                    let t2 = draw_text_aligned(ui, "Illustration", t1.x - w1, t1.y + t1.h + h2, (0., 0.), 0.253, WHITE);
+                    draw_text_aligned_clip(ui, &self.info.illustrator, t2.x - 0.002, t2.y + top / 22., (0., 0.), 0.415, WHITE, 0.58);
 
-                // 底部提示
-                let tip = self.info.tip.as_ref().unwrap();
-                draw_text_aligned_clip(ui, tip, -0.895, top * 0.88, (0., 1.), 0.47, WHITE, 1.55);
+                    // 底部提示
+                    let tip = self.info.tip.as_ref().unwrap();
+                    draw_text_aligned_clip(ui, tip, -0.895, top * 0.88, (0., 1.), 0.47, WHITE, 1.55);
 
-                // 右上 Loading... + 扫光条
-                let t3 = draw_text_aligned(ui, "Loading...", 0.865, top * 0.865, (1., 1.), 0.41, WHITE);
-                let r1 = Rect::new(t3.x - t3.w * 0.19, t3.y - t3.h * 0.35, t3.w * 1.418, t3.h * 1.7);
-                let t4 = ((t - 0.3).max(0.) % 1.4) / 0.6;
-                let st = (t4 - 1.).clamp(0., 1.).powi(3);
-                let en = 1. - (1. - t4.min(1.)).powi(3);
-                ui.fill_rect(Rect::new(r1.x + r1.w * st, r1.y, r1.w * (en - st), r1.h), WHITE);
-                draw_text_aligned(ui, "Loading...", 0.865, top * 0.865, (1., 1.), 0.41, BLACK);
+                    // 右上 Loading... + 扫光条
+                    let t3 = draw_text_aligned(ui, "Loading...", 0.865, top * 0.865, (1., 1.), 0.41, WHITE);
+                    let r1 = Rect::new(t3.x - t3.w * 0.19, t3.y - t3.h * 0.35, t3.w * 1.418, t3.h * 1.7);
+                    let t4 = ((t - 0.3).max(0.) % 1.4) / 0.6;
+                    let st = (t4 - 1.).clamp(0., 1.).powi(3);
+                    let en = 1. - (1. - t4.min(1.)).powi(3);
+                    ui.fill_rect(Rect::new(r1.x + r1.w * st, r1.y, r1.w * (en - st), r1.h), WHITE);
+                    draw_text_aligned(ui, "Loading...", 0.865, top * 0.865, (1., 1.), 0.41, BLACK);
                 });
                 return;
             }
@@ -385,7 +396,7 @@ impl Scene for LoadingScene {
             rounded_rect_shadow(ui, r, &config);
             clip_rounded_rect(ui, r, config.radius, |ui| {
                 ui.fill_rect(r, Color { a: 0.6, ..self.theme_color });
-                ui.fill_rect(ir, (*self.illustration, ir));
+                ui.fill_rect(ir, (self.illustration.clone().into_inner(), ir));
                 ui.fill_rect(ir, (semi_black(0.5), (ir.x, ir.bottom()), Color::default(), (ir.x, ir.y)));
             });
 

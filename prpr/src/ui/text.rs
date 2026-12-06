@@ -7,10 +7,7 @@ use glyph_brush::{
     ab_glyph::{Font, FontArc, ScaleFont},
     BrushAction, BrushError, FontId, GlyphBrush, GlyphBrushBuilder, GlyphCruncher, HorizontalAlign, Layout, Section, SectionGlyph, Text,
 };
-use macroquad::{
-    miniquad::{Texture, TextureParams},
-    prelude::*,
-};
+use macroquad::prelude::*;
 use once_cell::sync::Lazy;
 use std::{borrow::Cow, cell::RefCell, thread::LocalKey};
 use tracing::debug;
@@ -215,6 +212,7 @@ impl<'a, 's, 'ui> DrawText<'a, 's, 'ui> {
         let text = std::mem::take(&mut self.text).unwrap();
         let (section, bound) = self.measure_inner(&text, &mut painter);
         let rect = self.bounds(bound);
+        self.ui.record_text(&text, self.pos, rect);
         let vp = get_viewport();
         let s = vp.2 as f32 / 2.;
         if let Some(painter) = &mut painter {
@@ -252,12 +250,10 @@ impl<'a, 's, 'ui> DrawText<'a, 's, 'ui> {
     }
 }
 
-static TEXTURE_DIM: Lazy<u32> = Lazy::new(|| unsafe {
-    use miniquad::gl::*;
-    let mut size = 0;
-    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &mut size);
-    (size as u32).min(2048)
-});
+// Keep the atlas size within the GLES 2.0 guaranteed minimum. Querying this
+// through miniquad::gl calls glGetIntegerv directly, which aborts when the
+// Vulkan backend is active and no GL context exists.
+static TEXTURE_DIM: Lazy<u32> = Lazy::new(|| 2048);
 
 #[derive(Clone)]
 struct MyVertex {
@@ -303,16 +299,9 @@ impl TextPainter {
 
     fn new_cache_texture(dim: (u32, u32)) -> Texture2D {
         debug!("creating cache texture: {}x{}", dim.0, dim.1);
-        Texture2D::from_miniquad_texture(Texture::new_render_texture(
-            unsafe { get_internal_gl() }.quad_context,
-            TextureParams {
-                width: dim.0,
-                height: dim.1,
-                filter: FilterMode::Linear,
-                format: miniquad::TextureFormat::RGBA8,
-                wrap: miniquad::TextureWrap::Clamp,
-            },
-        ))
+        let texture = Texture2D::from_rgba8(dim.0 as u16, dim.1 as u16, &vec![0; (dim.0 * dim.1 * 4) as usize]);
+        texture.set_filter(FilterMode::Linear);
+        texture
     }
 
     pub fn line_gap(&self, scale: f32) -> f32 {
@@ -328,23 +317,18 @@ impl TextPainter {
                         get_internal_gl().flush();
                         flushed = true;
                     }
-                    use miniquad::gl::*;
-                    glBindTexture(GL_TEXTURE_2D, self.cache_texture.raw_miniquad_texture_handle().gl_internal_id());
                     self.data_buffer.clear();
                     self.data_buffer.reserve(tex_data.len() * 4);
                     for alpha in tex_data {
                         self.data_buffer.extend_from_slice(&[255, 255, 255, *alpha]);
                     }
-                    glTexSubImage2D(
-                        GL_TEXTURE_2D,
-                        0,
-                        rect.min[0] as _,
-                        rect.min[1] as _,
-                        rect.width() as _,
-                        rect.height() as _,
-                        GL_RGBA,
-                        GL_UNSIGNED_BYTE,
-                        self.data_buffer.as_ptr() as _,
+                    get_internal_gl().quad_context.texture_update_part(
+                        self.cache_texture.raw_miniquad_id(),
+                        rect.min[0] as i32,
+                        rect.min[1] as i32,
+                        rect.width() as i32,
+                        rect.height() as i32,
+                        &self.data_buffer,
                     );
                 },
                 |vertex| {
@@ -366,7 +350,6 @@ impl TextPainter {
                         unsafe { get_internal_gl() }.flush();
                         flushed = true;
                     }
-                    self.cache_texture.delete();
                     self.cache_texture = Self::new_cache_texture(suggested);
                     self.brush.resize_texture(suggested.0, suggested.1);
                 }
@@ -389,9 +372,9 @@ impl TextPainter {
         Vertex::new(pos.x, pos.y, 0., vertex.uv.0, vertex.uv.1, vertex.color)
     }
 
-    fn redraw(&self, tr: Matrix) {
+    fn redraw(&mut self, tr: Matrix) {
         let gl = unsafe { get_internal_gl() }.quad_gl;
-        gl.texture(Some(self.cache_texture));
+        gl.texture(Some(&self.cache_texture));
         for vertices in self.vertices_buffer.chunks_exact(4) {
             let vertices = [
                 self.transform(&vertices[0], tr),
@@ -401,11 +384,5 @@ impl TextPainter {
             ];
             gl.geometry(&vertices, &[0, 2, 3, 0, 1, 3]);
         }
-    }
-}
-
-impl Drop for TextPainter {
-    fn drop(&mut self) {
-        self.cache_texture.delete();
     }
 }

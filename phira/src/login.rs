@@ -126,10 +126,7 @@ impl Login {
 
     /// Create a login dialog that authenticates against the XC-SIM server.
     pub fn new_xcsim() -> Self {
-        Self {
-            xcsim: true,
-            ..Self::new()
-        }
+        Self { xcsim: true, ..Self::new() }
     }
 
     #[inline]

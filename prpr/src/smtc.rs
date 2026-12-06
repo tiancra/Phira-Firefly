@@ -11,13 +11,10 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use windows::core::HSTRING;
 use windows::Foundation::{EventRegistrationToken, TimeSpan};
 use windows::Media::{
-    MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls,
-    SystemMediaTransportControlsButton, SystemMediaTransportControlsButtonPressedEventArgs,
-    SystemMediaTransportControlsTimelineProperties,
+    MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls, SystemMediaTransportControlsButton,
+    SystemMediaTransportControlsButtonPressedEventArgs, SystemMediaTransportControlsTimelineProperties,
 };
-use windows::Storage::Streams::{
-    DataWriter, InMemoryRandomAccessStream, RandomAccessStreamReference,
-};
+use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream, RandomAccessStreamReference};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::WinRT::{ISystemMediaTransportControlsInterop, RoGetActivationFactory};
 
@@ -44,24 +41,15 @@ unsafe impl Send for SmtcSession {}
 unsafe impl Sync for SmtcSession {}
 
 impl SmtcSession {
-    pub fn new(
-        title: &str,
-        artist: &str,
-        cover: &[u8],
-        paused: bool,
-    ) -> windows::core::Result<Self> {
+    pub fn new(title: &str, artist: &str, cover: &[u8], paused: bool) -> windows::core::Result<Self> {
         let hwnd = unsafe { GetForegroundWindow() };
         if hwnd.is_null() {
-            return Err(windows::core::Error::new(
-                windows::core::HRESULT(-2147023436),
-                "no foreground window",
-            ));
+            return Err(windows::core::Error::new(windows::core::HRESULT(-2147023436), "no foreground window"));
         }
         let hwnd = HWND(hwnd);
 
         let activatable_id = HSTRING::from("Windows.Media.SystemMediaTransportControls");
-        let interop: ISystemMediaTransportControlsInterop =
-            unsafe { RoGetActivationFactory(&activatable_id)? };
+        let interop: ISystemMediaTransportControlsInterop = unsafe { RoGetActivationFactory(&activatable_id)? };
         let smtc: SystemMediaTransportControls = unsafe { interop.GetForWindow(hwnd)? };
 
         unsafe {
@@ -85,8 +73,7 @@ impl SmtcSession {
         let (tx, rx) = channel::<SmtcCommand>();
         let tx_cb = tx.clone();
         let handler = windows::Foundation::TypedEventHandler::new(
-            move |_sender: &Option<SystemMediaTransportControls>,
-                  args: &Option<SystemMediaTransportControlsButtonPressedEventArgs>| {
+            move |_sender: &Option<SystemMediaTransportControls>, args: &Option<SystemMediaTransportControlsButtonPressedEventArgs>| {
                 if let Some(a) = args {
                     let btn = unsafe { a.Button() }.unwrap_or_default();
                     let cmd = match btn {
@@ -113,12 +100,7 @@ impl SmtcSession {
         })
     }
 
-    fn update_media(
-        smtc: &SystemMediaTransportControls,
-        title: &str,
-        artist: &str,
-        cover: &[u8],
-    ) -> windows::core::Result<()> {
+    fn update_media(smtc: &SystemMediaTransportControls, title: &str, artist: &str, cover: &[u8]) -> windows::core::Result<()> {
         unsafe {
             let du = smtc.DisplayUpdater()?;
             du.SetType(MediaPlaybackType::Music)?;
@@ -161,14 +143,11 @@ impl SmtcSession {
     /// 更新系统媒体控件的时间轴。单位：秒。
     /// start_secs / end_secs / position_secs 都是相对于音乐原点的秒数，
     /// 可以是负数（谱面前置时间）。
-    pub fn update_timeline(
-        &self,
-        start_secs: f64,
-        end_secs: f64,
-        position_secs: f64,
-    ) -> windows::core::Result<()> {
+    pub fn update_timeline(&self, start_secs: f64, end_secs: f64, position_secs: f64) -> windows::core::Result<()> {
         let props = SystemMediaTransportControlsTimelineProperties::new()?;
-        let to_timespan = |secs: f64| TimeSpan { Duration: (secs * 10_000_000.0) as i64 };
+        let to_timespan = |secs: f64| TimeSpan {
+            Duration: (secs * 10_000_000.0) as i64,
+        };
         unsafe {
             props.SetStartTime(to_timespan(start_secs))?;
             props.SetEndTime(to_timespan(end_secs))?;

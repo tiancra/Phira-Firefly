@@ -84,8 +84,7 @@ pub fn pack_chart_dir(chart_id: &str) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     {
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut out));
-        let options =
-            zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
 
         fn visit(
             zip: &mut zip::ZipWriter<std::io::Cursor<&mut Vec<u8>>>,
@@ -206,15 +205,9 @@ fn listen_v6_then_v4() -> Result<TcpListener> {
     anyhow::bail!("no usable address to bind")
 }
 
-fn serve_loop(
-    listener: TcpListener,
-    config: Arc<ChartServerConfig>,
-    shutdown: Arc<AtomicBool>,
-) {
+fn serve_loop(listener: TcpListener, config: Arc<ChartServerConfig>, shutdown: Arc<AtomicBool>) {
     config.ready.store(true, Ordering::SeqCst);
-    listener
-        .set_nonblocking(true)
-        .ok();
+    listener.set_nonblocking(true).ok();
 
     loop {
         if shutdown.load(Ordering::SeqCst) {
@@ -247,12 +240,7 @@ fn handle_conn(mut stream: TcpStream, config: Arc<ChartServerConfig>) {
         }
     }
 
-    let mut path = request_line
-        .split_whitespace()
-        .nth(1)
-        .unwrap_or("/")
-        .trim_start_matches('/')
-        .to_string();
+    let mut path = request_line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
     if let Some(q) = path.find('?') {
         path.truncate(q);
     }
@@ -277,20 +265,14 @@ fn handle_conn(mut stream: TcpStream, config: Arc<ChartServerConfig>) {
         return;
     };
 
-    let header = format!(
-        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
+    let header = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n", body.len());
     let _ = stream.write_all(header.as_bytes());
     let _ = stream.write_all(&body);
     let _ = stream.flush();
 }
 
 fn respond(stream: &mut TcpStream, status: &str, body: &[u8]) {
-    let header = format!(
-        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
+    let header = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n", body.len());
     let _ = stream.write_all(header.as_bytes());
     let _ = stream.write_all(body);
     let _ = stream.flush();
@@ -346,11 +328,7 @@ pub async fn upload_chart(client: &phira_mp_client::Client, chart_id: &str) -> R
 
 /// 玩家经 game 连接从服务端获取谱面包（`download/{chart_id}`），
 /// 解压到本地 `download/{chart_id}` 目录。
-pub async fn download_chart(
-    client: &phira_mp_client::Client,
-    chart_id: &str,
-    syncing: Arc<ChartSyncing>,
-) -> Result<()> {
+pub async fn download_chart(client: &phira_mp_client::Client, chart_id: &str, syncing: Arc<ChartSyncing>) -> Result<()> {
     syncing.mark_started();
     let bytes = client.download_chart(chart_id.to_string()).await?;
 

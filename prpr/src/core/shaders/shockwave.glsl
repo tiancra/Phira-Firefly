@@ -23,12 +23,13 @@ void main() {
     tex_coord.y = (tex_coord.y - 0.5) * aspect + 0.5;
   float dist = distance(tex_coord, center);
 
-  if (progress - width <= dist && dist <= progress + width) {
+  float denom = progress * dist * 40.0;
+  if (progress > 0.0001 && dist > 0.0001 && abs(denom) > 0.0001 && progress - width <= dist && dist <= progress + width) {
     float diff = dist - progress;
     float scale_diff = 1.0 - pow(abs(diff * expand), distortion);
     float dt = diff * scale_diff;
 
-    vec2 dir = normalize(tex_coord - center);
+    vec2 dir = (tex_coord - center) / max(dist, 0.0001);
 
     tex_coord += ((dir * dt) / (progress * dist * 40.0));
     gl_FragColor = texture2D(screenTexture, vec2(tex_coord.x, (tex_coord.y - 0.5) / aspect + 0.5));

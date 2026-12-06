@@ -539,18 +539,28 @@ impl Page for ReplayListPage {
                 ui.fill_path(&br.feather(-0.004).rounded(0.02), Color::new(1.0, 0.58, 0.706, 0.14));
                 ui.text("\u{2190}")
                     .pos(br.center().x, br.center().y)
-                    .anchor(0.5, 0.5).no_baseline().size(0.5)
-                    .color(accent).draw();
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
                 let title_x = br.right() + 0.04;
                 let title_y = bar_y + HDR_H * 0.38;
-                let title = ui.text("Replays")
+                let title = ui
+                    .text("Replays")
                     .pos(title_x, title_y)
-                    .anchor(0., 0.5).no_baseline().size(0.9)
-                    .color(cream).draw();
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.9)
+                    .color(cream)
+                    .draw();
                 ui.text("\u{2665}")
                     .pos(title.right() + 0.028, title.center().y)
-                    .anchor(0., 0.5).no_baseline().size(0.5)
-                    .color(accent).draw();
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
                 ui.fill_path(&Rect::new(title_x, bar_y + HDR_H - 0.014, 0.13, 0.006).rounded(0.003), accent);
             });
         }
@@ -613,7 +623,7 @@ impl Page for ReplayListPage {
                             let icon = self.rank_icons[icon_index(entry.score as u32, entry.full_combo)].clone();
                             let icon_size = ITEM_HEIGHT - 0.04;
                             let ic_r = Rect::new(tx, item_r.y + 0.02, icon_size, icon_size);
-                            ui.fill_rect(ic_r, (*icon, ic_r, ScaleType::Fit));
+                            ui.fill_rect(ic_r, (icon.clone().into_inner(), ic_r, ScaleType::Fit));
                             tx += icon_size + pad_in;
 
                             let title = if entry.replay_name.is_empty() {
@@ -660,23 +670,23 @@ impl Page for ReplayListPage {
                             let icon_x = item_r.right() - pad_in - icon_size;
                             let fav_r = Rect::new(icon_x, item_r.y + 0.018, icon_size, icon_size);
                             let fav_icon = if entry.favorite { &self.icons.star } else { &self.icons.star_outline };
-                            ui.fill_rect(fav_r, (**fav_icon, fav_r, ScaleType::Fit, if entry.favorite { YELLOW } else { WHITE }));
+                            ui.fill_rect(fav_r, (fav_icon.clone().into_inner(), fav_r, ScaleType::Fit, if entry.favorite { YELLOW } else { WHITE }));
                             self.favorite_btns[i].inner.set(ui, fav_r);
 
                             // Render button, on the same row just left of the favorite star.
                             #[cfg(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32", target_env = "ohos")))]
                             {
                                 let render_r = Rect::new(icon_x - icon_size - 0.012, item_r.y + 0.018, icon_size, icon_size);
-                                ui.fill_rect(render_r, (*self.icons.export, render_r, ScaleType::Fit));
+                                ui.fill_rect(render_r, (self.icons.export.clone().into_inner(), render_r, ScaleType::Fit));
                                 self.render_btns[i].inner.set(ui, render_r);
                             }
 
                             let edit_r = Rect::new(icon_x, item_r.y + 0.068, icon_size, icon_size);
-                            ui.fill_rect(edit_r, (*self.icons.edit, edit_r, ScaleType::Fit));
+                            ui.fill_rect(edit_r, (self.icons.edit.clone().into_inner(), edit_r, ScaleType::Fit));
                             self.rename_btns[i].inner.set(ui, edit_r);
 
                             let del_r = Rect::new(icon_x, item_r.y + 0.118, icon_size, icon_size);
-                            ui.fill_rect(del_r, (*self.icons.delete, del_r, ScaleType::Fit));
+                            ui.fill_rect(del_r, (self.icons.delete.clone().into_inner(), del_r, ScaleType::Fit));
                             self.delete_btns[i].inner.set(ui, del_r);
                         }
                         (r.w, total_h)

@@ -84,40 +84,32 @@ impl RectExt for Rect {
 }
 
 struct SafeTextureInner(Texture2D);
-impl Drop for SafeTextureInner {
-    fn drop(&mut self) {
-        self.0.delete()
-    }
-}
 
 pub struct SafeTexture(Arc<SafeTextureInner>);
 impl SafeTexture {
     pub fn into_inner(self) -> Texture2D {
-        let arc = self.0;
-        let res = arc.0;
-        std::mem::forget(arc);
-        res
+        self.0 .0.clone()
     }
 
     pub fn with_mipmap(self) -> Self {
-        let id = self.0 .0.raw_miniquad_texture_handle().gl_internal_id();
-        unsafe {
-            use miniquad::gl::*;
-            glBindTexture(GL_TEXTURE_2D, id);
-            glGenerateMipmap(GL_TEXTURE_2D);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR as _);
-        }
+        let id = self.0 .0.raw_miniquad_id();
+        let mut gl = unsafe { get_internal_gl() };
+        gl.quad_context.texture_generate_mipmaps(id);
+        gl.quad_context
+            .texture_set_filter(id, miniquad::FilterMode::Linear, miniquad::MipmapFilterMode::Linear);
         self
     }
 
     pub fn with_filter(self, filter: GLenum) -> Self {
-        let id = self.0 .0.raw_miniquad_texture_handle().gl_internal_id();
-        unsafe {
-            use miniquad::gl::*;
-            glBindTexture(GL_TEXTURE_2D, id);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter as _);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter as _);
-        }
+        let mode = if filter == miniquad::gl::GL_NEAREST {
+            miniquad::FilterMode::Nearest
+        } else {
+            miniquad::FilterMode::Linear
+        };
+        let id = self.0 .0.raw_miniquad_id();
+        unsafe { get_internal_gl() }
+            .quad_context
+            .texture_set_filter(id, mode, miniquad::MipmapFilterMode::None);
         self
     }
 }
@@ -151,7 +143,11 @@ impl From<Texture2D> for SafeTexture {
 
 impl From<DynamicImage> for SafeTexture {
     fn from(image: DynamicImage) -> Self {
-        Texture2D::from_rgba8(image.width() as _, image.height() as _, &image.into_rgba8()).into()
+        let image = image.into_rgba8();
+        let width = image.width();
+        let height = image.height();
+        let texture = Texture2D::from_rgba8(width as _, height as _, &image);
+        texture.into()
     }
 }
 
@@ -170,18 +166,12 @@ pub fn nalgebra_to_glm(mat: &Matrix) -> Mat4 {
 }
 
 pub fn get_viewport() -> (i32, i32, i32, i32) {
-    let gl = unsafe { get_internal_gl() };
-    gl.quad_gl.get_viewport().unwrap_or_else(|| {
-        let (w, h) = gl
-            .quad_gl
-            .get_active_render_pass()
-            .map(|it| {
-                let tex = it.texture(gl.quad_context);
-                (tex.width as i32, tex.height as i32)
-            })
-            .unwrap_or_else(|| (screen_width() as _, screen_height() as _));
-        (0, 0, w, h)
-    })
+    let (x, y, w, h) = unsafe { get_internal_gl() }.quad_gl.get_viewport();
+    if w > 0 && h > 0 {
+        (x, y, w, h)
+    } else {
+        (0, 0, screen_width() as _, screen_height() as _)
+    }
 }
 
 #[inline]
@@ -228,18 +218,19 @@ pub fn source_of_image(tex: &Texture2D, rect: Rect, scale_type: ScaleType) -> Op
 
 pub fn draw_image(tex: Texture2D, rect: Rect, scale_type: ScaleType) {
     let source = source_of_image(&tex, rect, scale_type);
-    let (w, h) = (tex.width(), tex.height());
-    draw_texture_ex(
-        tex,
-        rect.x,
-        rect.y,
-        WHITE,
-        DrawTextureParams {
-            source: source.map(|it| Rect::new(it.x * w, it.y * h, it.w * w, it.h * h)),
-            dest_size: Some(rect.size()),
-            ..Default::default()
-        },
-    );
+    let uv = source.unwrap_or_else(|| Rect::new(0., 0., 1., 1.));
+    let vertices = [
+        Vertex::new(rect.x, rect.y, 0., uv.x, uv.y, WHITE),
+        Vertex::new(rect.right(), rect.y, 0., uv.right(), uv.y, WHITE),
+        Vertex::new(rect.x, rect.bottom(), 0., uv.x, uv.bottom(), WHITE),
+        Vertex::new(rect.right(), rect.bottom(), 0., uv.right(), uv.bottom(), WHITE),
+    ];
+    crate::ui::submit_ui_geometry(&vertices, &[0, 2, 3, 0, 1, 3], Some(tex));
+}
+
+/// Macroquad-compatible textured quad routed through the selected explicit backend.
+pub fn draw_texture_ex(tex: Texture2D, x: f32, y: f32, color: Color, params: DrawTextureParams) {
+    macroquad::texture::draw_texture_ex(&tex, x, y, color, params);
 }
 
 pub const PARALLELOGRAM_SLOPE: f32 = 0.13 / (7. / 13.);
@@ -250,16 +241,14 @@ pub fn draw_parallelogram(rect: Rect, texture: Option<(Texture2D, Rect)>, color:
 
 pub fn draw_parallelogram_ex(rect: Rect, texture: Option<(Texture2D, Rect)>, top: Color, bottom: Color, shadow: bool) {
     let l = rect.h * PARALLELOGRAM_SLOPE;
-    let gl = unsafe { get_internal_gl() }.quad_gl;
     let p = [
         Point::new(rect.x + l, rect.y),
         Point::new(rect.right(), rect.y),
         Point::new(rect.x, rect.bottom()),
         Point::new(rect.right() - l, rect.bottom()),
     ];
-    let v = if let Some((tex, tex_rect)) = texture {
+    let v = if let Some((tex, tex_rect)) = texture.as_ref() {
         let lt = tex_rect.h * tex.height() * PARALLELOGRAM_SLOPE / tex.width();
-        gl.texture(Some(tex));
         [
             Vertex::new(p[0].x, p[0].y, 0., tex_rect.x + lt, tex_rect.y, top),
             Vertex::new(p[1].x, p[1].y, 0., tex_rect.right(), tex_rect.y, top),
@@ -267,7 +256,6 @@ pub fn draw_parallelogram_ex(rect: Rect, texture: Option<(Texture2D, Rect)>, top
             Vertex::new(p[3].x, p[3].y, 0., tex_rect.right() - lt, tex_rect.bottom(), bottom),
         ]
     } else {
-        gl.texture(None);
         [
             Vertex::new(p[0].x, p[0].y, 0., 0., 0., top),
             Vertex::new(p[1].x, p[1].y, 0., 0., 0., top),
@@ -275,8 +263,7 @@ pub fn draw_parallelogram_ex(rect: Rect, texture: Option<(Texture2D, Rect)>, top
             Vertex::new(p[3].x, p[3].y, 0., 0., 0., bottom),
         ]
     };
-    gl.draw_mode(DrawMode::Triangles);
-    gl.geometry(&v, &[0, 2, 3, 0, 1, 3]);
+    crate::ui::submit_ui_geometry(&v, &[0, 2, 3, 0, 1, 3], texture.as_ref().map(|(tex, _)| tex.clone()));
     if shadow {
         drop_shadow(p, top.a.min(bottom.a));
     }
@@ -300,10 +287,7 @@ fn drop_shadow(p: [Point; 4], alpha: f32) {
         v(p[3], c1),
         v(p[3] - n1, c2),
     ];
-    let gl = unsafe { get_internal_gl() }.quad_gl;
-    gl.texture(None);
-    gl.draw_mode(DrawMode::Triangles);
-    gl.geometry(&p, &[0, 1, 2, 1, 2, 3, 0, 1, 5, 0, 5, 4, 4, 5, 6, 5, 6, 7, 6, 7, 2, 7, 2, 3]);
+    crate::ui::submit_ui_geometry(&p, &[0, 1, 2, 1, 2, 3, 0, 1, 5, 0, 5, 4, 4, 5, 6, 5, 6, 7, 6, 7, 2, 7, 2, 3], None);
 }
 
 pub fn rect_shadow(r: Rect, radius: f32, alpha: f32) {
@@ -321,10 +305,7 @@ pub fn rect_shadow(r: Rect, radius: f32, alpha: f32) {
         v(t.x, t.bottom(), b),
         v(t.right(), t.bottom(), b),
     ];
-    let gl = unsafe { get_internal_gl() }.quad_gl;
-    gl.texture(None);
-    gl.draw_mode(DrawMode::Triangles);
-    gl.geometry(&p, &[0, 1, 2, 1, 2, 3, 0, 2, 4, 4, 0, 6, 4, 5, 6, 5, 6, 7, 1, 3, 5, 5, 1, 7]);
+    crate::ui::submit_ui_geometry(&p, &[0, 1, 2, 1, 2, 3, 0, 2, 4, 4, 0, 6, 4, 5, 6, 5, 6, 7, 1, 3, 5, 5, 1, 7], None);
 }
 
 pub fn thread_as_future<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> impl Future<Output = R> {
@@ -357,7 +338,7 @@ pub async fn spawn_task<R: Send + 'static>(f: impl FnOnce() -> Result<R> + Send 
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        tokio::task::spawn_blocking(f).await?
+        thread_as_future(f).await
     }
 }
 
@@ -426,8 +407,10 @@ pub fn make_pipeline(write_color: bool, pass_op: StencilOp, test_func: CompareFu
     } = unsafe { get_internal_gl() };
     gl.make_pipeline(
         context,
-        shader::VERTEX,
-        shader::FRAGMENT,
+        miniquad::ShaderSource::Glsl {
+            vertex: shader::VERTEX,
+            fragment: shader::FRAGMENT,
+        },
         PipelineParams {
             color_write: (write_color, write_color, write_color, write_color),
             color_blend: Some(BlendState::new(

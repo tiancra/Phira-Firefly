@@ -335,17 +335,27 @@ impl Page for MpServerPage {
                 ui.fill_path(&br.feather(-0.004).rounded(0.02), Color::new(1.0, 0.58, 0.706, 0.14));
                 ui.text("\u{2190}")
                     .pos(br.center().x, br.center().y)
-                    .anchor(0.5, 0.5).no_baseline().size(0.5)
-                    .color(accent).draw();
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
                 let title_x = br.right() + 0.04;
-                let title = ui.text(tl!("mp-server-page"))
+                let title = ui
+                    .text(tl!("mp-server-page"))
                     .pos(title_x, bar_y + 0.155 * 0.38)
-                    .anchor(0., 0.5).no_baseline().size(0.9)
-                    .color(cream).draw();
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.9)
+                    .color(cream)
+                    .draw();
                 ui.text("\u{2665}")
                     .pos(title.right() + 0.028, title.center().y)
-                    .anchor(0., 0.5).no_baseline().size(0.5)
-                    .color(accent).draw();
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
                 ui.fill_path(&Rect::new(title_x, bar_y + 0.155 - 0.014, 0.13, 0.006).rounded(0.003), accent);
             }
             ui.fill_path(&panel.rounded(0.01), if xchs { Color::new(0.165, 0.110, 0.180, 0.96) } else { semi_black(0.45) });

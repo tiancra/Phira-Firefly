@@ -107,24 +107,9 @@ impl TutorialLoadingScene {
                 inner: fs,
                 extra_dst: extra_name.to_owned(),
             });
-            let scene = GameScene::new(
-                GameMode::Tutorial,
-                info,
-                config,
-                fs,
-                None,
-                background,
-                illustration,
-                None,
-                None,
-                None,
-                None,
-                None,
-                false,
-                None,
-                None,
-            )
-            .await?;
+            let scene =
+                GameScene::new(GameMode::Tutorial, info, config, fs, None, background, illustration, None, None, None, None, None, false, None, None)
+                    .await?;
             Ok(scene)
         }));
         Ok(Self { load_task, next_scene: None })

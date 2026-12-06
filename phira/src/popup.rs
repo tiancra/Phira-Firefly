@@ -127,9 +127,17 @@ impl Popup {
             // （与 xcsim popup_app.rs 的 anim_p 行为一致）。
             // p: 0 = 完全收起，1 = 完全展开
             let p = if self.showing {
-                if self.fader.transiting() { self.fader.progress(t).abs() } else { 1. }
+                if self.fader.transiting() {
+                    self.fader.progress(t).abs()
+                } else {
+                    1.
+                }
             } else {
-                if self.fader.transiting() { self.fader.progress(t).abs() } else { 0. }
+                if self.fader.transiting() {
+                    self.fader.progress(t).abs()
+                } else {
+                    0.
+                }
             };
             ui.abs_scope(|ui| {
                 ui.dx(r.x);
@@ -252,7 +260,10 @@ impl Popup {
                         // popup 显示后第一个触摸/鼠标序列可能没有 Started 事件
                         // （Started 被主按钮消费了），在任何 phase 下补设 id
                         if !btn.touching() && btn.contains(touch.position) {
-                            let started_touch = Touch { phase: TouchPhase::Started, ..*touch };
+                            let started_touch = Touch {
+                                phase: TouchPhase::Started,
+                                ..*touch
+                            };
                             let _ = btn.touch(&started_touch);
                         }
                         if btn.touch(touch) {

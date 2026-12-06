@@ -264,11 +264,7 @@ pub async fn parse_extra(source: &str, fs: &mut dyn FileSystem) -> Result<ChartE
         None => Vec::new(),
     };
     // 定点音频
-    let media = ext
-        .media
-        .into_iter()
-        .map(|m| (to_sec(m.time, &mut r), m.path))
-        .collect::<Vec<_>>();
+    let media = ext.media.into_iter().map(|m| (to_sec(m.time, &mut r), m.path)).collect::<Vec<_>>();
     Ok(ChartExtra {
         effects,
         global_effects,

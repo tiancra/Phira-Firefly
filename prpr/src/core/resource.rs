@@ -9,19 +9,10 @@ use crate::{
 };
 use anyhow::{bail, Context, Result};
 use macroquad::prelude::*;
-use miniquad::{
-    gl::{GLuint, GL_LINEAR},
-    Texture, TextureWrap,
-};
+use miniquad::{gl::GL_LINEAR, TextureWrap};
 use sasa::{AudioClip, AudioManager, Music, MusicParams, Sfx};
 use serde::Deserialize;
-use std::{
-    cell::RefCell,
-    collections::{BTreeMap, HashMap},
-    ops::DerefMut,
-    path::Path,
-    sync::atomic::AtomicU32,
-};
+use std::{cell::RefCell, collections::HashMap, ops::DerefMut, path::Path, sync::atomic::AtomicU32};
 
 /// Override the music track length when running in headless render mode.
 thread_local! {
@@ -250,8 +241,9 @@ impl ResourcePack {
                     height - atlas.0 - atlas.1,
                     &pixels.bytes[(atlas.0 as usize * width as usize * 4)..(pixels.bytes.len() - atlas.1 as usize * width as usize * 4)],
                 );
-                let context = unsafe { get_internal_gl() }.quad_context;
-                res.raw_miniquad_texture_handle().set_wrap(context, TextureWrap::Repeat);
+                unsafe { get_internal_gl() }
+                    .quad_context
+                    .texture_set_wrap(res.raw_miniquad_id(), TextureWrap::Repeat, TextureWrap::Repeat);
                 style.hold_body = Some(res.into());
             }
             get_body(&mut note_style);
@@ -328,7 +320,7 @@ impl ParticleEmitter {
             scale: res_pack.info.hit_fx_scale,
             emitter: Emitter::new(EmitterConfig {
                 local_coords: false,
-                texture: Some(*res_pack.hit_fx),
+                texture: Some(res_pack.hit_fx.clone().into_inner()),
                 lifetime: res_pack.info.hit_fx_duration,
                 lifetime_randomness: 0.0,
                 initial_rotation_randomness: 0.0,
@@ -337,7 +329,10 @@ impl ParticleEmitter {
                 atlas: Some(AtlasConfig::new(res_pack.info.hit_fx.0 as _, res_pack.info.hit_fx.1 as _, ..)),
                 emitting: false,
                 colors_curve,
-                gpu_driven: true,
+                // Keep judgement flashes on the CPU-updated particle path.
+                // The instanced GPU animation path flickers when gameplay
+                // switches between direct swapchain and offscreen passes.
+                gpu_driven: false,
                 ..Default::default()
             }),
             emitter_square: Emitter::new(EmitterConfig {
@@ -351,7 +346,9 @@ impl ParticleEmitter {
                 initial_velocity_randomness: 1. / 10.,
                 linear_accel: -6. / 1.,
                 colors_curve,
-                gpu_driven: true,
+                // Match the main hit flash so both particle layers advance
+                // from the same per-frame simulation clock.
+                gpu_driven: false,
                 ..Default::default()
             }),
             hide_particles,
@@ -389,21 +386,30 @@ impl ParticleEmitter {
     }
 }
 
-type NoteBufferMap = BTreeMap<(i8, GLuint), Vec<(Vec<Vertex>, Vec<u16>)>>;
+type NoteBufferMap = Vec<(i8, Texture2D, Vec<(Vec<Vertex>, Vec<u16>)>)>;
 
 #[derive(Default)]
 pub struct NoteBuffer(NoteBufferMap);
 
 impl NoteBuffer {
-    pub fn push(&mut self, key: (i8, GLuint), vertices: [Vertex; 4]) {
-        let meshes = self.0.entry(key).or_default();
+    pub fn push(&mut self, order: i8, texture: Texture2D, vertices: [Vertex; 4]) {
+        let texture_id = texture.raw_miniquad_id();
+        let index = self
+            .0
+            .iter()
+            .position(|(existing_order, existing, _)| *existing_order == order && existing.raw_miniquad_id() == texture_id);
+        let index = index.unwrap_or_else(|| {
+            self.0.push((order, texture, Vec::new()));
+            self.0.len() - 1
+        });
+        let meshes = &mut self.0[index].2;
         if meshes.last().is_none_or(|it| it.0.len() + 4 > MAX_SIZE * 4) {
             meshes.push(Default::default());
         }
-        let last = meshes.last_mut().unwrap();
-        let i = last.0.len() as u16;
-        last.0.extend_from_slice(&vertices);
-        last.1.extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
+        let mesh = meshes.last_mut().unwrap();
+        let i = mesh.0.len() as u16;
+        mesh.0.extend_from_slice(&vertices);
+        mesh.1.extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
     }
 
     pub fn draw_all(&mut self) {
@@ -411,8 +417,9 @@ impl NoteBuffer {
         gl.flush();
         let gl = gl.quad_gl;
         gl.draw_mode(DrawMode::Triangles);
-        for ((_, tex_id), meshes) in std::mem::take(&mut self.0).into_iter() {
-            gl.texture(Some(Texture2D::from_miniquad_texture(unsafe { Texture::from_raw_id(tex_id, miniquad::TextureFormat::RGBA8) })));
+        self.0.sort_by_key(|(order, _, _)| *order);
+        for (_, texture, meshes) in std::mem::take(&mut self.0).into_iter() {
+            gl.texture(Some(&texture));
             for mesh in meshes {
                 gl.geometry(&mesh.0, &mesh.1);
             }
@@ -478,7 +485,7 @@ macro_rules! loads {
     };
 
     (@detail $path:literal) => {
-        Texture2D::from_image(&load_asset_image($path).await?).into()
+        crate::theme::texture_from_image(&load_asset_image($path).await?).into()
     };
 }
 
@@ -525,7 +532,7 @@ impl Resource {
     ) -> Result<Self> {
         macro_rules! load_tex {
             ($path:literal) => {
-                SafeTexture::from(Texture2D::from_image(&load_asset_image($path).await?))
+                SafeTexture::from(crate::theme::texture_from_image(&load_asset_image($path).await?))
             };
         }
         let res_pack = ResourcePack::from_path(config.res_pack_path.as_ref())
@@ -607,7 +614,6 @@ impl Resource {
             note_buffer: RefCell::new(NoteBuffer::default()),
 
             model_stack: vec![Matrix::identity()],
-
         })
     }
 
@@ -684,7 +690,8 @@ impl Resource {
 
     #[inline]
     pub fn apply_model_of(&mut self, mat: &Matrix, f: impl FnOnce(&mut Self)) {
-        unsafe { get_internal_gl() }.quad_gl.push_model_matrix(nalgebra_to_glm(mat));
+        let transform = nalgebra_to_glm(mat);
+        unsafe { get_internal_gl() }.quad_gl.push_model_matrix(transform);
         f(self);
         unsafe { get_internal_gl() }.quad_gl.pop_model_matrix();
     }

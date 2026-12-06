@@ -9,7 +9,7 @@ use crate::ext::SafeTexture;
 use anyhow::{Context, Result};
 use image::DynamicImage;
 use macroquad::prelude::*;
-use miniquad::{FilterMode, RenderPass, Texture, TextureFormat, TextureParams, TextureWrap};
+use miniquad::FilterMode;
 use symphonia::core::audio::AudioBufferRef;
 
 // 着色器代码 ---------------------------------------------------------------
@@ -17,7 +17,6 @@ use symphonia::core::audio::AudioBufferRef;
 const VERTEX: &str = r#"#version 100
 attribute vec3 position;
 attribute vec2 texcoord;
-attribute vec4 color0;
 
 varying vec2 uv;
 
@@ -251,7 +250,7 @@ pub struct DynamicBackground {
     composite_material: Material,
     blob_target: RenderTarget,
     output_texture: SafeTexture,
-    output_pass: RenderPass,
+    output_target: RenderTarget,
     audio: Option<AudioSpectrum>,
     bass_smooth: f32,
     last_viewport: (i32, i32, i32, i32),
@@ -262,29 +261,31 @@ impl Clone for DynamicBackground {
     /// 用于 LoadingScene 与 GameScene 分别持有独立实例。
     fn clone(&self) -> Self {
         let blob_material = load_material(
-            VERTEX,
-            BLOB_FRAGMENT,
+            ShaderSource::Glsl {
+                vertex: VERTEX,
+                fragment: BLOB_FRAGMENT,
+            },
             MaterialParams {
                 uniforms: vec![
-                    ("time".to_owned(), UniformType::Float1),
-                    ("aspect".to_owned(), UniformType::Float1),
-                    ("energy".to_owned(), UniformType::Float1),
-                    ("mode".to_owned(), UniformType::Float1),
-                    ("blob_count".to_owned(), UniformType::Float1),
-                    ("color0".to_owned(), UniformType::Float4),
-                    ("color1".to_owned(), UniformType::Float4),
-                    ("color2".to_owned(), UniformType::Float4),
-                    ("color3".to_owned(), UniformType::Float4),
-                    ("color4".to_owned(), UniformType::Float4),
-                    ("color5".to_owned(), UniformType::Float4),
-                    ("color6".to_owned(), UniformType::Float4),
-                    ("color7".to_owned(), UniformType::Float4),
-                    ("color8".to_owned(), UniformType::Float4),
-                    ("color9".to_owned(), UniformType::Float4),
-                    ("color10".to_owned(), UniformType::Float4),
-                    ("color11".to_owned(), UniformType::Float4),
-                    ("color12".to_owned(), UniformType::Float4),
-                    ("color13".to_owned(), UniformType::Float4),
+                    miniquad::UniformDesc::new("time", UniformType::Float1),
+                    miniquad::UniformDesc::new("aspect", UniformType::Float1),
+                    miniquad::UniformDesc::new("energy", UniformType::Float1),
+                    miniquad::UniformDesc::new("mode", UniformType::Float1),
+                    miniquad::UniformDesc::new("blob_count", UniformType::Float1),
+                    miniquad::UniformDesc::new("color0", UniformType::Float4),
+                    miniquad::UniformDesc::new("color1", UniformType::Float4),
+                    miniquad::UniformDesc::new("color2", UniformType::Float4),
+                    miniquad::UniformDesc::new("color3", UniformType::Float4),
+                    miniquad::UniformDesc::new("color4", UniformType::Float4),
+                    miniquad::UniformDesc::new("color5", UniformType::Float4),
+                    miniquad::UniformDesc::new("color6", UniformType::Float4),
+                    miniquad::UniformDesc::new("color7", UniformType::Float4),
+                    miniquad::UniformDesc::new("color8", UniformType::Float4),
+                    miniquad::UniformDesc::new("color9", UniformType::Float4),
+                    miniquad::UniformDesc::new("color10", UniformType::Float4),
+                    miniquad::UniformDesc::new("color11", UniformType::Float4),
+                    miniquad::UniformDesc::new("color12", UniformType::Float4),
+                    miniquad::UniformDesc::new("color13", UniformType::Float4),
                 ],
                 ..Default::default()
             },
@@ -297,13 +298,15 @@ impl Clone for DynamicBackground {
         blob_material.set_uniform("blob_count", self.blob_count as f32);
 
         let composite_material = load_material(
-            VERTEX,
-            COMPOSITE_FRAGMENT,
+            ShaderSource::Glsl {
+                vertex: VERTEX,
+                fragment: COMPOSITE_FRAGMENT,
+            },
             MaterialParams {
                 uniforms: vec![
-                    ("dim".to_owned(), UniformType::Float1),
-                    ("energy".to_owned(), UniformType::Float1),
-                    ("mode".to_owned(), UniformType::Float1),
+                    miniquad::UniformDesc::new("dim", UniformType::Float1),
+                    miniquad::UniformDesc::new("energy", UniformType::Float1),
+                    miniquad::UniformDesc::new("mode", UniformType::Float1),
                 ],
                 textures: vec!["screenTexture".to_owned()],
                 ..Default::default()
@@ -313,7 +316,7 @@ impl Clone for DynamicBackground {
         composite_material.set_uniform("dim", self.dim);
         composite_material.set_uniform("mode", self.mode as f32);
 
-        let (blob_target, output_texture, output_pass) = Self::create_targets(self.last_viewport);
+        let (blob_target, output_texture, output_target) = Self::create_targets(self.last_viewport);
 
         Self {
             mode: self.mode,
@@ -324,7 +327,7 @@ impl Clone for DynamicBackground {
             composite_material,
             blob_target,
             output_texture,
-            output_pass,
+            output_target,
             audio: self.audio.clone(),
             bass_smooth: self.bass_smooth,
             last_viewport: self.last_viewport,
@@ -353,8 +356,7 @@ impl DynamicBackground {
 
         let rgb = image.to_rgb8();
         // color-thief 的 quality 参数范围必须是 1..=10，之前误传 14 会在 Android 上触发断言崩溃
-        let palette = color_thief::get_palette(&rgb, color_thief::ColorFormat::Rgb, 10, 12)
-            .context("failed to extract color palette")?;
+        let palette = color_thief::get_palette(&rgb, color_thief::ColorFormat::Rgb, 10, 12).context("failed to extract color palette")?;
         let blob_count = Self::blob_count_for(viewport);
         let distinct = select_distinct_colors(&palette, blob_count);
 
@@ -366,29 +368,31 @@ impl DynamicBackground {
         }
 
         let blob_material = load_material(
-            VERTEX,
-            BLOB_FRAGMENT,
+            ShaderSource::Glsl {
+                vertex: VERTEX,
+                fragment: BLOB_FRAGMENT,
+            },
             MaterialParams {
                 uniforms: vec![
-                    ("time".to_owned(), UniformType::Float1),
-                    ("aspect".to_owned(), UniformType::Float1),
-                    ("energy".to_owned(), UniformType::Float1),
-                    ("mode".to_owned(), UniformType::Float1),
-                    ("blob_count".to_owned(), UniformType::Float1),
-                    ("color0".to_owned(), UniformType::Float4),
-                    ("color1".to_owned(), UniformType::Float4),
-                    ("color2".to_owned(), UniformType::Float4),
-                    ("color3".to_owned(), UniformType::Float4),
-                    ("color4".to_owned(), UniformType::Float4),
-                    ("color5".to_owned(), UniformType::Float4),
-                    ("color6".to_owned(), UniformType::Float4),
-                    ("color7".to_owned(), UniformType::Float4),
-                    ("color8".to_owned(), UniformType::Float4),
-                    ("color9".to_owned(), UniformType::Float4),
-                    ("color10".to_owned(), UniformType::Float4),
-                    ("color11".to_owned(), UniformType::Float4),
-                    ("color12".to_owned(), UniformType::Float4),
-                    ("color13".to_owned(), UniformType::Float4),
+                    miniquad::UniformDesc::new("time", UniformType::Float1),
+                    miniquad::UniformDesc::new("aspect", UniformType::Float1),
+                    miniquad::UniformDesc::new("energy", UniformType::Float1),
+                    miniquad::UniformDesc::new("mode", UniformType::Float1),
+                    miniquad::UniformDesc::new("blob_count", UniformType::Float1),
+                    miniquad::UniformDesc::new("color0", UniformType::Float4),
+                    miniquad::UniformDesc::new("color1", UniformType::Float4),
+                    miniquad::UniformDesc::new("color2", UniformType::Float4),
+                    miniquad::UniformDesc::new("color3", UniformType::Float4),
+                    miniquad::UniformDesc::new("color4", UniformType::Float4),
+                    miniquad::UniformDesc::new("color5", UniformType::Float4),
+                    miniquad::UniformDesc::new("color6", UniformType::Float4),
+                    miniquad::UniformDesc::new("color7", UniformType::Float4),
+                    miniquad::UniformDesc::new("color8", UniformType::Float4),
+                    miniquad::UniformDesc::new("color9", UniformType::Float4),
+                    miniquad::UniformDesc::new("color10", UniformType::Float4),
+                    miniquad::UniformDesc::new("color11", UniformType::Float4),
+                    miniquad::UniformDesc::new("color12", UniformType::Float4),
+                    miniquad::UniformDesc::new("color13", UniformType::Float4),
                 ],
                 ..Default::default()
             },
@@ -401,13 +405,15 @@ impl DynamicBackground {
         blob_material.set_uniform("blob_count", blob_count as f32);
 
         let composite_material = load_material(
-            VERTEX,
-            COMPOSITE_FRAGMENT,
+            ShaderSource::Glsl {
+                vertex: VERTEX,
+                fragment: COMPOSITE_FRAGMENT,
+            },
             MaterialParams {
                 uniforms: vec![
-                    ("dim".to_owned(), UniformType::Float1),
-                    ("energy".to_owned(), UniformType::Float1),
-                    ("mode".to_owned(), UniformType::Float1),
+                    miniquad::UniformDesc::new("dim", UniformType::Float1),
+                    miniquad::UniformDesc::new("energy", UniformType::Float1),
+                    miniquad::UniformDesc::new("mode", UniformType::Float1),
                 ],
                 textures: vec!["screenTexture".to_owned()],
                 ..Default::default()
@@ -417,7 +423,7 @@ impl DynamicBackground {
         composite_material.set_uniform("dim", dim);
         composite_material.set_uniform("mode", mode as f32);
 
-        let (blob_target, output_texture, output_pass) = Self::create_targets(viewport);
+        let (blob_target, output_texture, output_target) = Self::create_targets(viewport);
 
         Ok(Self {
             mode,
@@ -428,7 +434,7 @@ impl DynamicBackground {
             composite_material,
             blob_target,
             output_texture,
-            output_pass,
+            output_target,
             audio: None,
             bass_smooth: 0.0,
             last_viewport: viewport,
@@ -531,10 +537,10 @@ impl DynamicBackground {
         });
 
         if viewport != self.last_viewport {
-            let (blob_target, output_texture, output_pass) = Self::create_targets(viewport);
+            let (blob_target, output_texture, output_target) = Self::create_targets(viewport);
             self.blob_target = blob_target;
             self.output_texture = output_texture;
-            self.output_pass = output_pass;
+            self.output_target = output_target;
             self.last_viewport = viewport;
         }
 
@@ -549,33 +555,33 @@ impl DynamicBackground {
         let old_pass = gl.quad_gl.get_active_render_pass();
         let old_viewport = gl.quad_gl.get_viewport();
 
-        gl.quad_gl.render_pass(Some(self.blob_target.render_pass));
+        gl.quad_gl.render_pass(Some(self.blob_target.render_pass.raw_miniquad_id()));
         gl.quad_gl.viewport(None);
         clear_background(BLACK);
-        gl_use_material(self.blob_material);
+        gl_use_material(&self.blob_material);
         draw_rectangle(-1.0, -1.0, 2.0, 2.0, WHITE);
         gl_use_default_material();
         gl.flush();
 
         // 2) 合成：放大低分辨率色块并叠加暗角/暗度/能量
         self.composite_material.set_uniform("energy", energy);
-        self.composite_material.set_texture("screenTexture", self.blob_target.texture);
+        self.composite_material.set_texture("screenTexture", self.blob_target.texture.clone());
 
-        gl.quad_gl.render_pass(Some(self.output_pass));
+        gl.quad_gl.render_pass(Some(self.output_target.render_pass.raw_miniquad_id()));
         gl.quad_gl.viewport(None);
         clear_background(BLACK);
-        gl_use_material(self.composite_material);
+        gl_use_material(&self.composite_material);
         draw_rectangle(-1.0, -1.0, 2.0, 2.0, WHITE);
         gl_use_default_material();
         gl.flush();
 
         // 恢复原有渲染目标
         gl.quad_gl.render_pass(old_pass);
-        gl.quad_gl.viewport(old_viewport);
+        gl.quad_gl.viewport(Some(old_viewport));
         pop_camera_state();
     }
 
-    fn create_targets(viewport: (i32, i32, i32, i32)) -> (RenderTarget, SafeTexture, RenderPass) {
+    fn create_targets(viewport: (i32, i32, i32, i32)) -> (RenderTarget, SafeTexture, RenderTarget) {
         let (w, h) = (viewport.2 as u32, viewport.3 as u32);
         // Apple Music 风格：色块目标为视口 1/5，重度模糊；至少 96x96
         let blob_w = (w / 5).max(96);
@@ -584,30 +590,16 @@ impl DynamicBackground {
         let blob_target = render_target(blob_w, blob_h);
         blob_target.texture.set_filter(FilterMode::Linear);
 
-        let gl = unsafe { get_internal_gl() };
-        let tex = Texture::new_render_texture(
-            gl.quad_context,
-            TextureParams {
-                width: w,
-                height: h,
-                format: TextureFormat::RGBA8,
-                filter: FilterMode::Linear,
-                wrap: TextureWrap::Clamp,
-                ..Default::default()
-            },
-        );
-        let pass = RenderPass::new(gl.quad_context, tex, None);
-        let texture = SafeTexture::from(Texture2D::from_miniquad_texture(tex));
+        let output_target = render_target(w, h);
+        output_target.texture.set_filter(FilterMode::Linear);
+        let texture = SafeTexture::from(output_target.texture.clone());
 
-        (blob_target, texture, pass)
+        (blob_target, texture, output_target)
     }
 }
 
 impl Drop for DynamicBackground {
-    fn drop(&mut self) {
-        self.blob_material.delete();
-        self.composite_material.delete();
-    }
+    fn drop(&mut self) {}
 }
 
 /// 将任意格式的解码音频统一转为单声道 f32，使用 SampleBuffer 避免处理各种位深。
@@ -631,7 +623,6 @@ fn append_mono(buf: AudioBufferRef, out: &mut Vec<f32>) {
         out.push(sum / div);
     }
 }
-
 
 /// 两个 RGB 颜色之间的欧氏距离（0 ~ 441.67）。
 fn color_dist(a: &color_thief::Color, b: &color_thief::Color) -> f32 {

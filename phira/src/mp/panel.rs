@@ -14,7 +14,7 @@ use prpr::{
     core::{Smooth, Tweenable},
     ext::{poll_future, semi_black, semi_white, LocalTask, RectExt, SafeTexture},
     info::ChartInfo,
-    scene::{request_input, return_input, show_error, show_message, take_input, GameMode, NextScene, mp_reset_result, mp_take_result},
+    scene::{mp_reset_result, mp_take_result, request_input, return_input, show_error, show_message, take_input, GameMode, NextScene},
     task::Task,
     time::TimeManager,
     ui::{DRectButton, DrawText},
@@ -102,8 +102,8 @@ pub struct MPPanel {
     download_next: bool,
 
     // LocalChart 本地谱面同步
-    local_chart: Option<(String, String)>,   // 当前分享的本地谱面 (UUID id, name)
-    serving: Option<Arc<crate::mp::serve::ChartServer>>, // 房主：本地下载服务器
+    local_chart: Option<(String, String)>,                // 当前分享的本地谱面 (UUID id, name)
+    serving: Option<Arc<crate::mp::serve::ChartServer>>,  // 房主：本地下载服务器
     syncing: Option<Arc<crate::mp::serve::ChartSyncing>>, // 玩家：正在从房主同步谱面
     // 玩家收到下载指令但尚未点击"准备"时的待下载信息 (addr, port, chart_id, chart_name)
     pending_download: Option<(String, u16, String, String)>,
@@ -323,10 +323,7 @@ impl MPPanel {
     /// 判断当前服务器是否允许上传本地谱面（仅 mp.tianstudio.top / mp.ratzen.top，忽略端口）。
     fn server_allows_local_chart(&self) -> bool {
         const ALLOWED: &[&str] = &["mp.tianstudio.top", "mp.ratzen.top"];
-        let addr = self
-            .temp_mp_address
-            .as_ref()
-            .unwrap_or(&get_data().config.mp_address);
+        let addr = self.temp_mp_address.as_ref().unwrap_or(&get_data().config.mp_address);
         // 去掉 scheme（如 tcp:// 等）
         let addr = addr.rsplit_once("://").map(|(_, host)| host).unwrap_or(addr);
         // 若包含端口（最后一个 ':'），取 ':' 之前作为主机名
@@ -337,10 +334,7 @@ impl MPPanel {
 
     /// 判断当前连接的服务器是否为可上报真实成绩的服务器（域名包含 mp.tianstudio.top / mp.ratzen.top）。
     fn server_is_tianstudio(&self) -> bool {
-        let addr = self
-            .temp_mp_address
-            .as_ref()
-            .unwrap_or(&get_data().config.mp_address);
+        let addr = self.temp_mp_address.as_ref().unwrap_or(&get_data().config.mp_address);
         addr.contains("mp.tianstudio.top") || addr.contains("mp.ratzen.top")
     }
 
@@ -806,13 +800,18 @@ impl MPPanel {
                         };
                         if should_download {
                             let info = entity.to_info();
-                            self.downloading = Some(SongScene::global_start_download(info, Chart::clone(&entity), {
-                                if Path::new(&format!("{}/{path}", dir::charts()?)).exists() {
-                                    Some(path)
-                                } else {
-                                    None
-                                }
-                            }, false)?);
+                            self.downloading = Some(SongScene::global_start_download(
+                                info,
+                                Chart::clone(&entity),
+                                {
+                                    if Path::new(&format!("{}/{path}", dir::charts()?)).exists() {
+                                        Some(path)
+                                    } else {
+                                        None
+                                    }
+                                },
+                                false,
+                            )?);
                         } else {
                             self.post_download();
                         }
@@ -913,10 +912,7 @@ impl MPPanel {
             // 单人房间中游玩期间一旦连接断连/重连，服务端可能已在 Playing 状态清理掉房间
             // （on_user_leave -> user.room = None），此时再上报成绩会得到 "no room" 报错。
             // 因此若已不在房间，则跳过成绩上报。
-            let in_room = self
-                .client
-                .as_ref()
-                .is_some_and(|it| it.blocking_state().is_some());
+            let in_room = self.client.as_ref().is_some_and(|it| it.blocking_state().is_some());
             if in_room {
                 let client = self.clone_client();
                 self.task = Some(Task::new(async move {

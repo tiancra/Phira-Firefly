@@ -10,26 +10,21 @@
 use inputbox::{InputBox, InputMode};
 use std::{ffi::c_void, ptr};
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM, WIN32_ERROR};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WIN32_ERROR, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, GetStockObject, MonitorFromWindow, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-    DEFAULT_GUI_FONT, HBRUSH, HFONT,
+    GetMonitorInfoW, GetStockObject, MonitorFromWindow, DEFAULT_GUI_FONT, HBRUSH, HFONT, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE,
-    REG_OPTION_NON_VOLATILE, REG_SZ,
+    RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
-    BS_DEFPUSHBUTTON, BS_PUSHBUTTON, CreateWindowExW, CS_HREDRAW, CS_VREDRAW, DefWindowProcW,
-    DestroyWindow, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_PASSWORD, GetClientRect,
-    GetMessageW, GetWindowLongPtrW, GetWindowTextLengthW, GetWindowTextW, GWLP_USERDATA,
-    HICON, HMENU, IDC_ARROW, IDCANCEL, IDOK, IsDialogMessageW, IsWindow, LoadCursorW, MSG,
-    RegisterClassW, SendMessageW, SetWindowLongPtrW, ShowWindow, SW_SHOW, TranslateMessage,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_NCCREATE, WM_SETFONT,
-    WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
-    WS_VISIBLE, WNDCLASSW, CREATESTRUCTW, GetWindowRect,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowRect,
+    GetWindowTextLengthW, GetWindowTextW, IsDialogMessageW, IsWindow, LoadCursorW, RegisterClassW, SendMessageW, SetWindowLongPtrW, ShowWindow,
+    TranslateMessage, BS_DEFPUSHBUTTON, BS_PUSHBUTTON, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, ES_AUTOVSCROLL, ES_MULTILINE, ES_PASSWORD,
+    GWLP_USERDATA, HICON, HMENU, IDCANCEL, IDC_ARROW, IDOK, MSG, SW_SHOW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_DESTROY,
+    WM_NCCREATE, WM_SETFONT, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_EX_CLIENTEDGE, WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
 };
 
 const ID_EDIT: usize = 0x1001;
@@ -91,10 +86,7 @@ fn is_game_fullscreen() -> bool {
         let mut mi = MONITORINFO::default();
         mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
         let _ = GetMonitorInfoW(mon, &mut mi);
-        rc.left <= mi.rcMonitor.left
-            && rc.top <= mi.rcMonitor.top
-            && rc.right >= mi.rcMonitor.right
-            && rc.bottom >= mi.rcMonitor.bottom
+        rc.left <= mi.rcMonitor.left && rc.top <= mi.rcMonitor.top && rc.right >= mi.rcMonitor.right && rc.bottom >= mi.rcMonitor.bottom
     }
 }
 
@@ -110,31 +102,14 @@ pub fn disable_fullscreen_optimization() {
         let path = exe.to_string_lossy().to_string();
         let subkey = HSTRING::from("Software\\Microsoft\\DirectX\\UserGpuPreferences");
         let mut key: HKEY = HKEY::default();
-        let status = RegCreateKeyExW(
-            HKEY_CURRENT_USER,
-            PCWSTR(subkey.as_ptr()),
-            0,
-            None,
-            REG_OPTION_NON_VOLATILE,
-            KEY_SET_VALUE,
-            None,
-            &mut key,
-            None,
-        );
+        let status =
+            RegCreateKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), 0, None, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, None, &mut key, None);
         if status == WIN32_ERROR(0) {
             let data = "FullscreenOptimization=0";
             let bytes: Vec<u16> = data.encode_utf16().chain(std::iter::once(0)).collect();
-            let u8_slice = unsafe {
-                std::slice::from_raw_parts(bytes.as_ptr() as *const u8, bytes.len() * 2)
-            };
+            let u8_slice = unsafe { std::slice::from_raw_parts(bytes.as_ptr() as *const u8, bytes.len() * 2) };
             let value_name = HSTRING::from(&*path);
-            let _ = RegSetValueExW(
-                key,
-                PCWSTR(value_name.as_ptr()),
-                0,
-                REG_SZ,
-                Some(u8_slice),
-            );
+            let _ = RegSetValueExW(key, PCWSTR(value_name.as_ptr()), 0, REG_SZ, Some(u8_slice));
             let _ = RegCloseKey(key);
         }
     }
@@ -149,14 +124,8 @@ fn show_system_input_dialog_impl(config: &InputBox) -> Option<String> {
     let title = config.title.clone().unwrap_or_default();
     let prompt = config.prompt.clone().unwrap_or_default();
     let default = config.default.to_string();
-    let ok_label = config
-        .ok_label
-        .clone()
-        .unwrap_or_else(|| "OK".into());
-    let cancel_label = config
-        .cancel_label
-        .clone()
-        .unwrap_or_else(|| "Cancel".into());
+    let ok_label = config.ok_label.clone().unwrap_or_else(|| "OK".into());
+    let cancel_label = config.cancel_label.clone().unwrap_or_else(|| "Cancel".into());
     let multiline = matches!(config.mode, InputMode::Multiline);
     let password = matches!(config.mode, InputMode::Password);
 
@@ -184,7 +153,10 @@ fn show_system_input_dialog_impl(config: &InputBox) -> Option<String> {
         // 顶层窗口（owner = 游戏窗口）+ 置顶，居中于游戏窗口
         let style = WINDOW_STYLE(WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0 | WS_VISIBLE.0);
         let ex = WINDOW_EX_STYLE(WS_EX_TOPMOST.0);
-        let mut ctx = Box::new(Ctx { edit: HWND::default(), result: None });
+        let mut ctx = Box::new(Ctx {
+            edit: HWND::default(),
+            result: None,
+        });
         let ctx_ptr = &mut *ctx as *mut Ctx as *const c_void;
 
         // 居中于游戏窗口（屏幕坐标）
@@ -235,7 +207,8 @@ fn show_system_input_dialog_impl(config: &InputBox) -> Option<String> {
         let edit_h = if multiline { h - 96 } else { 26 };
         let mut edit_style = WS_CHILD | WS_VISIBLE | WS_TABSTOP;
         if multiline {
-            edit_style = edit_style | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL | 0x00200000) as u32); // WS_VSCROLL
+            edit_style = edit_style | WINDOW_STYLE((ES_MULTILINE | ES_AUTOVSCROLL | 0x00200000) as u32);
+            // WS_VSCROLL
         }
         if password {
             edit_style = edit_style | WINDOW_STYLE(ES_PASSWORD as u32);

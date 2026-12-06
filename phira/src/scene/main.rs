@@ -4,12 +4,13 @@ use crate::{
     data::LocalChart,
     dir, get_data, get_data_mut,
     mp::MPPanel,
-    page::{ExportInfo, HomePage, NextPage, Page, ResPackItem, SharedState},
+    page::{ExportInfo, HomePage, LibraryPage, MessagePage, NextPage, Page, ResPackItem, SettingsPage, SharedState},
     save_data,
     scene::{confirm_dialog, import_chart_to, parse_warnings_to_string, TEX_BACKGROUND, TEX_ICON_BACK},
 };
 use anyhow::{anyhow, Context, Result};
 use macroquad::prelude::*;
+use miniquad::ShaderSource;
 use once_cell::sync::Lazy;
 use prpr::{
     core::ResPackInfo,
@@ -19,7 +20,7 @@ use prpr::{
     scene::{return_file, show_error, show_message, take_file, NextScene, Scene},
     task::Task,
     time::TimeManager,
-    ui::{button_hit, Dialog, FontArc, PREFER_ALT_UI, RectButton, Ui, UI_AUDIO},
+    ui::{button_hit, Dialog, FontArc, RectButton, Ui, PREFER_ALT_UI, UI_AUDIO},
 };
 use sasa::{AudioClip, Music};
 use std::{
@@ -55,6 +56,7 @@ fn position_file() -> Result<String> {
 
 pub struct MainScene {
     state: SharedState,
+    agent_icons: Option<std::sync::Arc<crate::icons::Icons>>,
 
     bgm: Option<Music>,
 
@@ -117,6 +119,7 @@ impl MainScene {
 
         let mut sf = Self::new_inner(bgm, fallback).await?;
         let home = HomePage::new().await?;
+        sf.agent_icons = Some(home.icons());
         // 外部网页点歌需要图标来构造谱面预览场景
         crate::web_select::set_scene_context(home.icons(), sf.state.icons.clone());
         sf.pages.push(Box::new(home));
@@ -173,6 +176,7 @@ impl MainScene {
         MP_PANEL.with(|it| *it.borrow_mut() = Some(MPPanel::new(icon_user.into())));
         Ok(Self {
             state,
+            agent_icons: None,
 
             bgm,
 
@@ -214,6 +218,29 @@ impl MainScene {
             }
         }
         self.state.fader.back(self.state.t);
+    }
+
+    fn open_agent_page(&mut self, name: &str) -> Result<()> {
+        if self.state.fader.transiting() {
+            return Ok(());
+        }
+        let Some(icons) = self.agent_icons.clone() else { return Ok(()) };
+        let page: Box<dyn Page> = match name {
+            "settings" => Box::new(SettingsPage::new(icons.icon.clone(), icons.lang.clone())),
+            "library" => Box::new(LibraryPage::new(icons.clone(), self.state.icons.clone())?),
+            "inbox" => Box::new(MessagePage::new(icons, self.state.icons.clone())),
+            _ => return Ok(()),
+        };
+        let mut page = page;
+        page.enter(&mut self.state)?;
+        if !page.can_play_bgm() {
+            if let Some(bgm) = &mut self.bgm {
+                let _ = bgm.fade_out(0.5);
+            }
+        }
+        self.pages.push(page);
+        self.state.fader.sub(self.state.t);
+        Ok(())
     }
 
     pub fn take_imported_respack() -> Option<ResPackItem> {
@@ -299,14 +326,21 @@ impl Scene for MainScene {
     }
 
     fn touch(&mut self, tm: &mut TimeManager, touch: &Touch) -> Result<bool> {
+        if touch.id != crate::agent::SIMULATED_TOUCH_ID {
+            match crate::agent::with_shared_agent(|agent, _| agent.handle_touch(touch, tm.real_time() as f32)) {
+                crate::agent::AgentTouchDisposition::KeepForAgent => return Ok(false),
+                crate::agent::AgentTouchDisposition::Consume => return Ok(true),
+                crate::agent::AgentTouchDisposition::PassToPage => {}
+            }
+        }
         if self.state.fader.transiting() {
-            return Ok(false);
+            return Ok(true);
         }
         if self.import_task.is_some() {
             return Ok(true);
         }
 
-        if get_data().config.mp_enabled {
+        if touch.id != crate::agent::SIMULATED_TOUCH_ID && get_data().config.mp_enabled {
             if MP_PANEL.with(|it| it.borrow_mut().as_mut().is_some_and(|it| it.touch(tm, touch))) {
                 return Ok(true);
             }
@@ -364,6 +398,15 @@ impl Scene for MainScene {
     }
 
     fn update(&mut self, tm: &mut TimeManager) -> Result<()> {
+        let page = crate::agent::with_shared_agent(|agent, runner| {
+            agent.update(tm.real_time() as f32);
+            runner.update(agent, tm);
+            agent.take_navigation()
+        });
+        if let Some(page) = page {
+            let result = self.open_agent_page(&page).map_err(|e| e.to_string());
+            crate::agent::with_shared_agent(|agent, _| agent.complete_navigation(&page, result));
+        }
         if prpr::gamepad::take_multilang_pressed() && get_data().config.mp_enabled {
             MP_PANEL.with(|it| {
                 if let Some(panel) = it.borrow_mut().as_mut() {
@@ -435,17 +478,25 @@ impl Scene for MainScene {
             if let Some(res) = task.take() {
                 match res {
                     Err(err) => {
+                        crate::agent::with_shared_agent(|agent, _| agent.complete_agent_import(Err(err.to_string())));
                         show_error(err.context(itl!("import-failed")));
                     }
                     Ok((chart, warnings)) => {
+                        let imported_name = chart.info.name.clone();
                         if let Some(warn) = parse_warnings_to_string(&warnings) {
                             Dialog::plain(itl!("warning"), warn).show();
                         }
                         show_message(itl!("import-success")).ok();
                         get_data_mut().charts.push(chart);
-                        save_data()?;
+                        if let Err(err) = save_data() {
+                            crate::agent::with_shared_agent(|agent, _| {
+                                agent.complete_agent_import(Err(format!("谱面已导入内存，但保存到本地失败：{err}")))
+                            });
+                            return Err(err);
+                        }
                         self.state.reload_local_charts();
                         NEED_UPDATE.store(true, Ordering::Relaxed);
+                        crate::agent::with_shared_agent(|agent, _| agent.complete_agent_import(Ok(imported_name)));
                     }
                 }
                 self.import_task = None;
@@ -453,6 +504,9 @@ impl Scene for MainScene {
         }
         if let Some((id, file)) = take_file() {
             match id.as_str() {
+                "_agent_read" => {
+                    crate::agent::with_shared_agent(|agent, _| agent.accept_local_file(file));
+                }
                 "_import_auto" => {
                     let new_id = match File::open(&file).map(BufReader::new).map(zip::ZipArchive::new) {
                         Ok(Ok(zip)) => {
@@ -490,6 +544,7 @@ impl Scene for MainScene {
                     })();
                     match export_info {
                         Err(err) => {
+                            crate::agent::with_shared_agent(|agent, _| agent.complete_agent_import(Err(err.to_string())));
                             show_error(err.context(itl!("import-failed")));
                         }
                         Ok(None) => {
@@ -564,6 +619,7 @@ impl Scene for MainScene {
                     })();
                     match item {
                         Err(err) => {
+                            crate::agent::with_shared_agent(|agent, _| agent.complete_agent_import(Err(err.to_string())));
                             show_error(err.context(itl!("import-respack-failed")));
                             if let Some(id) = &dir_id {
                                 dir.remove_dir_all(id)?;
@@ -572,18 +628,17 @@ impl Scene for MainScene {
                         Ok(item) => {
                             RESPACK_ITEM.with(|it| *it.borrow_mut() = Some(item));
                             show_message(itl!("import-respack-success"));
+                            crate::agent::with_shared_agent(|agent, _| agent.complete_agent_import(Ok("资源包".into())));
                         }
                     }
                 }
-                "_import_theme" => {
-                    match crate::theme::import_theme_from_zip(file) {
-                        Ok(name) => {
-                            crate::theme::THEME_IMPORTED.store(true, Ordering::Relaxed);
-                            show_message(itl!("import-theme-success", "name" => name)).ok();
-                        }
-                        Err(err) => show_error(err.context(itl!("import-theme-failed"))),
+                "_import_theme" => match crate::theme::import_theme_from_zip(file) {
+                    Ok(name) => {
+                        crate::theme::THEME_IMPORTED.store(true, Ordering::Relaxed);
+                        show_message(itl!("import-theme-success", "name" => name)).ok();
                     }
-                }
+                    Err(err) => show_error(err.context(itl!("import-theme-failed"))),
+                },
                 _ => return_file(id, file),
             }
         }
@@ -666,6 +721,7 @@ impl Scene for MainScene {
             if let Some(res) = task.take() {
                 match res {
                     Err(err) => {
+                        crate::agent::with_shared_agent(|agent, _| agent.complete_agent_import(Err(err.to_string())));
                         let charts = dir::charts()?;
                         for chart in self.batch_imported_charts.drain(..) {
                             if let ImportChart::Imported(chart, _) = chart {
@@ -697,7 +753,12 @@ impl Scene for MainScene {
                                 }
                             }
                         }
-                        save_data()?;
+                        if let Err(err) = save_data() {
+                            crate::agent::with_shared_agent(|agent, _| {
+                                agent.complete_agent_import(Err(format!("已完成谱面导入，但保存数据失败：{err}")))
+                            });
+                            return Err(err);
+                        }
                         self.state.reload_local_charts();
                         NEED_UPDATE.store(true, Ordering::Relaxed);
 
@@ -712,6 +773,7 @@ impl Scene for MainScene {
                             message += &warning_messages.join("\n\n");
                         }
                         Dialog::simple(message).show();
+                        crate::agent::with_shared_agent(|agent, _| agent.complete_agent_import(Ok(format!("{count} 张谱面"))));
                     }
                 }
                 self.batch_import_task = None;
@@ -731,8 +793,8 @@ impl Scene for MainScene {
         set_camera(&ui.camera());
 
         STRIPE_MATERIAL.set_uniform("time", ((tm.real_time() * 0.025) % (std::f64::consts::PI * 2.)) as f32);
-        gl_use_material(*STRIPE_MATERIAL);
-        ui.fill_rect(ui.screen_rect(), (*self.background, ui.screen_rect()));
+        gl_use_material(&STRIPE_MATERIAL);
+        ui.fill_rect(ui.screen_rect(), (self.background.clone().into_inner(), ui.screen_rect()));
         gl_use_default_material();
 
         // XCHS UI: plum tint + pink top ribbon + scattered hearts over every page
@@ -770,6 +832,7 @@ impl Scene for MainScene {
         let old_entry_alpha = ui.alpha;
         ui.alpha = old_entry_alpha * entry_alpha;
 
+        ui.set_text_capture(crate::agent::with_shared_agent(|agent, _| agent.open), 1.);
         // 1. page
         if s.fader.transiting() {
             let pos = self.pages.len() - 2;
@@ -777,6 +840,9 @@ impl Scene for MainScene {
             s.fader.distance *= -0.6;
             self.pages[pos].render(ui, s)?;
             s.fader.distance = old;
+            // Keep the agent snapshot scoped to the active page, not both pages in the transition.
+            ui.take_captured_text();
+            prpr::ui::clear_focus_targets();
         }
         s.fader.sub = true;
         s.fader.reset();
@@ -809,13 +875,41 @@ impl Scene for MainScene {
                             2 => s.fader.for_sub(|f| f.progress(s.t)),
                             _ => 0.,
                         } * r.h;
-                        ui.fill_rect(r, (*self.icon_back, r));
+                        ui.fill_rect(r, (self.icon_back.clone().into_inner(), r));
                     });
                 }
             }
         }
 
         self.pages.last_mut().unwrap().render_top(ui, s)?;
+
+        let current_page = self.pages.last().unwrap().label().into_owned();
+        let page_text = ui.take_captured_text();
+        ui.set_text_capture(false, 1.);
+        let page_snapshot = if crate::agent::with_shared_agent(|agent, _| agent.open) {
+            crate::agent::page_snapshot(&current_page, page_text, prpr::ui::get_focus_targets(), ui.top, 1.)
+        } else {
+            serde_json::Value::Null
+        };
+        let agent_save = {
+            let data = get_data_mut();
+            let mut private_context = if crate::agent::with_shared_agent(|agent, _| agent.open) {
+                crate::agent::private_context(data)
+            } else {
+                serde_json::Value::Null
+            };
+            if crate::agent::with_shared_agent(|agent, _| agent.open) {
+                private_context["page_content"] = page_snapshot;
+            }
+            ui.discard_touch(crate::agent::SIMULATED_TOUCH_ID);
+            crate::agent::with_shared_agent(|agent, _| {
+                agent.render(ui, &mut data.agent, &mut data.config, &current_page, &private_context, &mut data.charts);
+                agent.take_needs_save()
+            })
+        };
+        if agent_save {
+            save_data()?;
+        }
 
         if get_data().config.mp_enabled {
             let r = 0.06;
@@ -825,7 +919,7 @@ impl Scene for MainScene {
             let r = Rect::new(self.mp_btn_pos.x, self.mp_btn_pos.y, 0., 0.).feather(r);
             self.mp_btn.set(ui, r);
             let r = r.feather(-0.02);
-            ui.fill_rect(r, (*self.mp_icon, r));
+            ui.fill_rect(r, (self.mp_icon.clone().into_inner(), r));
 
             if prpr::gamepad::is_connected() {
                 let focus_rect = Rect::new(self.mp_btn_pos.x - r.w / 2., self.mp_btn_pos.y - r.h / 2., r.w, r.h);
@@ -867,10 +961,12 @@ impl Scene for MainScene {
 
 static STRIPE_MATERIAL: Lazy<Material> = Lazy::new(|| {
     load_material(
-        shader::VERTEX,
-        shader::FRAGMENT,
+        ShaderSource::Glsl {
+            vertex: shader::VERTEX,
+            fragment: shader::FRAGMENT,
+        },
         MaterialParams {
-            uniforms: vec![("time".to_owned(), UniformType::Float1)],
+            uniforms: vec![miniquad::UniformDesc::new("time", UniformType::Float1)],
             ..Default::default()
         },
     )

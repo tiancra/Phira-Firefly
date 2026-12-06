@@ -109,7 +109,7 @@ impl LanPanel {
     /// 隐藏面板
     pub fn hide(&mut self) {
         self.visible = false;
-        
+
         // 停止发现服务器
         if let Ok(mut manager) = self.manager.lock() {
             manager.stop_discovery();
@@ -185,7 +185,11 @@ impl LanPanel {
                 .size(0.55)
                 .color(WHITE)
                 .draw();
-            ui.text("名称").pos(input_rect.x, input_rect.y - 0.03).size(0.4).color(semi_white(0.6)).draw();
+            ui.text("名称")
+                .pos(input_rect.x, input_rect.y - 0.03)
+                .size(0.4)
+                .color(semi_white(0.6))
+                .draw();
 
             // 刷新按钮（招募状态下禁用）
             let refresh_rect = Rect::new(0.05, 0.28, w - 0.1, 0.07);
@@ -247,8 +251,16 @@ impl LanPanel {
                             if self.selected_server == Some(i) {
                                 ui.fill_rect(item_rect, semi_white(0.2));
                             }
-                            ui.text(&server.name).pos(item_rect.x + 0.02, item_rect.y + 0.02).size(0.55).color(WHITE).draw();
-                            ui.text(&server.room_name).pos(item_rect.x + 0.02, item_rect.y + 0.06).size(0.45).color(semi_white(0.8)).draw();
+                            ui.text(&server.name)
+                                .pos(item_rect.x + 0.02, item_rect.y + 0.02)
+                                .size(0.55)
+                                .color(WHITE)
+                                .draw();
+                            ui.text(&server.room_name)
+                                .pos(item_rect.x + 0.02, item_rect.y + 0.06)
+                                .size(0.45)
+                                .color(semi_white(0.8))
+                                .draw();
                             ui.text(format!("{} / {}", server.player_count, server.max_players))
                                 .pos(item_rect.x + 0.02, item_rect.y + 0.1)
                                 .size(0.4)
@@ -289,7 +301,12 @@ impl LanPanel {
                     if is_host {
                         // 等待其他玩家开关（房主）
                         let waiting_rect = Rect::new(0.05, by, w - 0.1, btn_h);
-                        ui.text("等待其他玩家").pos(waiting_rect.x, waiting_rect.center().y).anchor(0.0, 0.5).size(0.5).color(WHITE).draw();
+                        ui.text("等待其他玩家")
+                            .pos(waiting_rect.x, waiting_rect.center().y)
+                            .anchor(0.0, 0.5)
+                            .size(0.5)
+                            .color(WHITE)
+                            .draw();
                         let switch_rect = Rect::new(waiting_rect.right() - 0.12, waiting_rect.y + 0.015, 0.1, btn_h - 0.03);
                         ui.fill_rect(switch_rect, semi_black(0.4));
                         if self.waiting_switch {
@@ -300,7 +317,12 @@ impl LanPanel {
                     // 发声设备：房主选择让哪个玩家的设备发声
                     let audio_rect = Rect::new(0.05, by, w - 0.1, btn_h);
                     ui.fill_rect(audio_rect, semi_black(0.3));
-                    ui.text("发声设备").pos(audio_rect.x + 0.02, audio_rect.center().y).anchor(0.0, 0.5).size(0.5).color(WHITE).draw();
+                    ui.text("发声设备")
+                        .pos(audio_rect.x + 0.02, audio_rect.center().y)
+                        .anchor(0.0, 0.5)
+                        .size(0.5)
+                        .color(WHITE)
+                        .draw();
                     // 目标玩家列表（含房主自己）
                     let members = self.manager.lock().map(|m| m.get_members()).unwrap_or_default();
                     let targets: Vec<String> = members.iter().map(|m| m.name.clone()).collect();

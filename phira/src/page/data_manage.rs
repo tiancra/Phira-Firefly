@@ -14,15 +14,12 @@ use prpr::{
     core::BOLD_FONT,
     ext::{semi_black, semi_white, RectExt},
     scene::{request_file, request_input, return_file, return_input, show_error, show_message, take_file, take_input},
-    ui::{Dialog, DRectButton, Scroll, Ui},
+    ui::{DRectButton, Dialog, Scroll, Ui},
 };
 use std::{
     borrow::Cow,
     net::SocketAddr,
-    sync::{
-        atomic::Ordering,
-        mpsc, Arc,
-    },
+    sync::{atomic::Ordering, mpsc, Arc},
 };
 
 const MARGIN: f32 = 0.045;
@@ -143,12 +140,7 @@ impl DataManagePage {
     fn frame(ui: &mut Ui, xchs: bool) -> Rect {
         if xchs {
             let top = ui.top;
-            let panel = Rect::new(
-                -1.0 + MARGIN,
-                -top + HEADER_H + 0.02,
-                2.0 - MARGIN * 2.0,
-                2.0 * top - MARGIN - HEADER_H - 0.02,
-            );
+            let panel = Rect::new(-1.0 + MARGIN, -top + HEADER_H + 0.02, 2.0 - MARGIN * 2.0, 2.0 * top - MARGIN - HEADER_H - 0.02);
             ui.fill_path(&panel.feather(0.008).rounded(0.035), Color::new(1.0, 0.58, 0.706, 0.10));
             ui.fill_path(&panel.rounded(0.03), Color::new(0.15, 0.075, 0.12, 0.55));
             panel.feather(-0.03)
@@ -269,28 +261,10 @@ impl DataManagePage {
         let right = Rect::new(rect.x + card_w + gap, card_y, card_w, card_h);
 
         self.export_card.render_shadow(ui, left, t, |ui, path| {
-            Self::render_card(
-                ui,
-                left,
-                path,
-                tl!("data-export-card-title"),
-                tl!("data-export-card-desc"),
-                "\u{21E9}",
-                true,
-                xchs,
-            );
+            Self::render_card(ui, left, path, tl!("data-export-card-title"), tl!("data-export-card-desc"), "\u{21E9}", true, xchs);
         });
         self.import_card.render_shadow(ui, right, t, |ui, path| {
-            Self::render_card(
-                ui,
-                right,
-                path,
-                tl!("data-import-card-title"),
-                tl!("data-import-card-desc"),
-                "\u{21E7}",
-                true,
-                xchs,
-            );
+            Self::render_card(ui, right, path, tl!("data-import-card-title"), tl!("data-import-card-desc"), "\u{21E7}", true, xchs);
         });
 
         // 跨设备传输入口：整行卡片
@@ -298,14 +272,7 @@ impl DataManagePage {
         let accent = if xchs { Color::new(1.0, 0.58, 0.706, 1.0) } else { WHITE };
         let cream = if xchs { Color::new(0.984, 0.973, 0.886, 1.0) } else { WHITE };
         self.transfer_card.render_shadow(ui, row, t, |ui, path| {
-            ui.fill_path(
-                &path,
-                if xchs {
-                    Color::new(0.176, 0.118, 0.188, 1.)
-                } else {
-                    semi_black(0.35)
-                },
-            );
+            ui.fill_path(&path, if xchs { Color::new(0.176, 0.118, 0.188, 1.) } else { semi_black(0.35) });
             ui.text("\u{21C4}")
                 .pos(row.x + 0.09, row.center().y)
                 .anchor(0.5, 0.5)
@@ -352,12 +319,7 @@ impl DataManagePage {
                             ui.fill_path(&path, semi_black(if checked { 0.42 } else { 0.28 }));
 
                             let cb_size = 0.062;
-                            let cb = Rect::new(
-                                row.right() - 0.035 - cb_size,
-                                row.center().y - cb_size / 2.,
-                                cb_size,
-                                cb_size,
-                            );
+                            let cb = Rect::new(row.right() - 0.035 - cb_size, row.center().y - cb_size / 2., cb_size, cb_size);
                             if checked {
                                 ui.fill_path(&cb.rounded(0.014), accent);
                                 ui.text("\u{2713}")
@@ -516,28 +478,10 @@ impl DataManagePage {
         let left = Rect::new(rect.x, card_y, card_w, card_h);
         let right = Rect::new(rect.x + card_w + gap, card_y, card_w, card_h);
         self.send_card.render_shadow(ui, left, t, |ui, path| {
-            Self::render_card(
-                ui,
-                left,
-                path,
-                tl!("data-transfer-send"),
-                tl!("data-transfer-send-desc"),
-                "\u{2191}",
-                true,
-                xchs,
-            );
+            Self::render_card(ui, left, path, tl!("data-transfer-send"), tl!("data-transfer-send-desc"), "\u{2191}", true, xchs);
         });
         self.receive_card.render_shadow(ui, right, t, |ui, path| {
-            Self::render_card(
-                ui,
-                right,
-                path,
-                tl!("data-transfer-receive"),
-                tl!("data-transfer-receive-desc"),
-                "\u{2193}",
-                true,
-                xchs,
-            );
+            Self::render_card(ui, right, path, tl!("data-transfer-receive"), tl!("data-transfer-receive-desc"), "\u{2193}", true, xchs);
         });
     }
 
@@ -624,7 +568,8 @@ impl DataManagePage {
 
         if peer.is_some() {
             let btn = Rect::new(center.x - 0.3, rect.bottom() - 0.12, 0.6, 0.085);
-            self.start_transfer_btn.render_text(ui, btn, t, tl!("data-transfer-start"), 0.5, can_begin);
+            self.start_transfer_btn
+                .render_text(ui, btn, t, tl!("data-transfer-start"), 0.5, can_begin);
         }
     }
 
@@ -949,10 +894,7 @@ impl Page for DataManagePage {
                     if btn.touch(touch, t) {
                         if let Some(device) = devices.get(i) {
                             self.pair_target = Some(device.addr);
-                            request_input(
-                                PAIR_INPUT_ID,
-                                InputBox::new().title(tl!("data-pair-code-title")).prompt(tl!("data-pair-code-prompt")),
-                            );
+                            request_input(PAIR_INPUT_ID, InputBox::new().title(tl!("data-pair-code-title")).prompt(tl!("data-pair-code-prompt")));
                         }
                         return Ok(true);
                     }

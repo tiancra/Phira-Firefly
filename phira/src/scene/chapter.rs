@@ -287,10 +287,10 @@ impl Scene for ChapterScene {
         let t = tm.now() as f32;
 
         let r = ui.screen_rect();
-        ui.fill_rect(r, (*self.cover, r));
+        ui.fill_rect(r, (self.cover.clone().into_inner(), r));
         ui.fill_rect(r, semi_black(0.3));
         let r = ui.back_rect();
-        ui.fill_rect(r, (*self.icons.back, r));
+        ui.fill_rect(r, (self.icons.back.clone().into_inner(), r));
         self.btn_back.set(ui, r);
 
         use crate::resource::L10N_LOCAL;
@@ -338,7 +338,7 @@ impl Scene for ChapterScene {
                 for chart in &mut self.charts {
                     let r = Rect::new(-Self::WIDTH / 2., y - Self::HEIGHT / 2., Self::WIDTH, Self::HEIGHT);
                     chart.btn.render_shadow(ui, r, t, |ui, path| {
-                        ui.fill_path(&path, (*chart.illu, r));
+                        ui.fill_path(&path, (chart.illu.clone().into_inner(), r));
                         ui.fill_path(&path, semi_black(0.4));
                         let mut t = ui
                             .text(&chart.info.levels[self.diff as usize].level)
@@ -395,7 +395,7 @@ impl ChapterScene {
 
         // 背景：原封面 + 暗梅色蒙版 + 顶部淡淡的 ♡
         let sr = ui.screen_rect();
-        ui.fill_rect(sr, (*self.cover, sr));
+        ui.fill_rect(sr, (self.cover.clone().into_inner(), sr));
         ui.fill_rect(sr, Color::new(0.075, 0.045, 0.09, 0.72));
         for i in 0..7 {
             ui.text("\u{2661}")
@@ -501,7 +501,11 @@ impl ChapterScene {
             let seg = Rect::new(ix + i as f32 * (seg_w + 0.008), panel.bottom() - 0.075, seg_w, 0.008);
             ui.fill_path(
                 &seg.rounded(0.004),
-                if i == self.diff as usize { accent } else { Color::new(1.0, 0.776, 0.847, 0.16) },
+                if i == self.diff as usize {
+                    accent
+                } else {
+                    Color::new(1.0, 0.776, 0.847, 0.16)
+                },
             );
         }
 
@@ -541,7 +545,7 @@ impl ChapterScene {
                         ui.fill_path(&path, card);
                         ui.stroke_path(&path, 0.0035, border);
                         let th = Rect::new(r.x + 0.012, r.y + 0.012, row_h - 0.024, row_h - 0.024);
-                        ui.fill_path(&th.rounded(0.018), (*chart.illu, th));
+                        ui.fill_path(&th.rounded(0.018), (chart.illu.clone().into_inner(), th));
                         ui.fill_path(&th.rounded(0.018), semi_black(0.12));
                         ui.stroke_path(&th.rounded(0.018), 0.0025, Color::new(1.0, 0.776, 0.847, 0.30));
                         let tx = th.right() + 0.026;

@@ -249,11 +249,29 @@ impl Page for MessagePage {
             let br = ui.back_rect();
             s.render_fader(ui, |ui| {
                 ui.fill_path(&br.feather(-0.004).rounded(0.02), Color::new(1.0, 0.58, 0.706, 0.14));
-                ui.text("\u{2190}").pos(br.center().x, br.center().y).anchor(0.5, 0.5).no_baseline().size(0.5).color(accent).draw();
-                ui.text(format!("\u{2661} {}", tl!("label"))).pos(br.right() + 0.03, cr.y + 0.075).anchor(0., 0.5).no_baseline().size(0.74).color(accent).draw();
+                ui.text("\u{2190}")
+                    .pos(br.center().x, br.center().y)
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.5)
+                    .color(accent)
+                    .draw();
+                ui.text(format!("\u{2661} {}", tl!("label")))
+                    .pos(br.right() + 0.03, cr.y + 0.075)
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.74)
+                    .color(accent)
+                    .draw();
                 if let Some(msgs) = &mut self.msgs {
                     if msgs.is_empty() {
-                        ui.text(tl!("no-msg")).pos(cr.center().x, gtop + gh * 0.4).anchor(0.5, 0.5).no_baseline().size(0.7).color(muted).draw();
+                        ui.text(tl!("no-msg"))
+                            .pos(cr.center().x, gtop + gh * 0.4)
+                            .anchor(0.5, 0.5)
+                            .no_baseline()
+                            .size(0.7)
+                            .color(muted)
+                            .draw();
                     } else if self.index.is_none() {
                         self.btns_scroll.size((cr.w, gh));
                         ui.scope(|ui| {
@@ -271,8 +289,23 @@ impl Page for MessagePage {
                                         ui.fill_path(&path, if chosen { card_sel } else { card_bg });
                                         ui.stroke_path(&path, 0.003, border_c);
                                         ui.fill_path(&Rect::new(rr.x + 0.018, rr.y + 0.022, 0.006, chh - 0.044).rounded(0.003), accent);
-                                        ui.text(&item.0.title).pos(rr.x + 0.036, rr.y + 0.03).anchor(0., 0.).no_baseline().multiline().max_width(rr.w - 0.05).size(0.5).color(dark_text).draw();
-                                        ui.text(format!("\u{2661} {} \u{00b7} {}", item.0.author, time)).pos(rr.x + 0.036, rr.bottom() - 0.028).anchor(0., 1.).no_baseline().max_width(rr.w - 0.05).size(0.32).color(muted).draw();
+                                        ui.text(&item.0.title)
+                                            .pos(rr.x + 0.036, rr.y + 0.03)
+                                            .anchor(0., 0.)
+                                            .no_baseline()
+                                            .multiline()
+                                            .max_width(rr.w - 0.05)
+                                            .size(0.5)
+                                            .color(dark_text)
+                                            .draw();
+                                        ui.text(format!("\u{2661} {} \u{00b7} {}", item.0.author, time))
+                                            .pos(rr.x + 0.036, rr.bottom() - 0.028)
+                                            .anchor(0., 1.)
+                                            .no_baseline()
+                                            .max_width(rr.w - 0.05)
+                                            .size(0.32)
+                                            .color(muted)
+                                            .draw();
                                     });
                                 }
                                 let rows = count.div_ceil(cols);
@@ -293,11 +326,24 @@ impl Page for MessagePage {
                         let head_h = 0.085_f32;
                         ui.fill_path(&Rect::new(ov.x, ov.y, ov.w, head_h + 0.02).rounded(0.02), accent);
                         let msg = &self.msgs.as_ref().unwrap()[idx].0;
-                        ui.text(&msg.title).pos(ov.x + 0.03, ov.y + head_h * 0.5).anchor(0., 0.5).no_baseline().size(0.55).max_width(ov.w - 0.13).color(WHITE).draw();
+                        ui.text(&msg.title)
+                            .pos(ov.x + 0.03, ov.y + head_h * 0.5)
+                            .anchor(0., 0.5)
+                            .no_baseline()
+                            .size(0.55)
+                            .max_width(ov.w - 0.13)
+                            .color(WHITE)
+                            .draw();
                         let cb = Rect::new(ov.right() - 0.065, ov.y + 0.016, 0.05, head_h - 0.032);
                         self.close_btn.render_shadow(ui, cb, t, |ui, path| {
                             ui.fill_path(&path, Color::new(1.0, 1.0, 1.0, 0.15));
-                            ui.text("✕").pos(cb.center().x, cb.center().y).anchor(0.5, 0.5).no_baseline().size(0.5).color(WHITE).draw();
+                            ui.text("✕")
+                                .pos(cb.center().x, cb.center().y)
+                                .anchor(0.5, 0.5)
+                                .no_baseline()
+                                .size(0.5)
+                                .color(WHITE)
+                                .draw();
                         });
                         let pad = 0.03_f32;
                         let content_r = Rect::new(ov.x + pad, ov.y + head_h + pad, ov.w - pad * 2., ov.h - head_h - pad * 2.);

@@ -147,14 +147,21 @@ impl Page for CollectionPage {
     fn render(&mut self, ui: &mut Ui, s: &mut SharedState) -> Result<()> {
         if prpr::ui::PREFER_ALT_UI.load(std::sync::atomic::Ordering::Relaxed) {
             let top = ui.top;
-            let title = ui.text("Collection")
+            let title = ui
+                .text("Collection")
                 .pos(-0.9, -top + 0.10)
-                .anchor(0., 0.5).no_baseline().size(0.9)
-                .color(Color::new(1.0, 0.93, 0.96, 1.0)).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.9)
+                .color(Color::new(1.0, 0.93, 0.96, 1.0))
+                .draw();
             ui.text("\u{2665}")
                 .pos(title.right() + 0.028, title.center().y)
-                .anchor(0., 0.5).no_baseline().size(0.5)
-                .color(Color::new(1.0, 0.58, 0.706, 1.0)).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.5)
+                .color(Color::new(1.0, 0.58, 0.706, 1.0))
+                .draw();
             ui.fill_rect(Rect::new(-0.9, -top + 0.012, 0.13, 0.006), Color::new(1.0, 0.58, 0.706, 0.9));
         }
         let t = s.t;
@@ -217,7 +224,7 @@ impl Page for CollectionPage {
             let r = tr.r;
             let r = Rect::new(f32::tween(&r.x, &sr.x, xp), f32::tween(&r.y, &sr.y, yp), f32::tween(&r.w, &sr.w, xp), f32::tween(&r.h, &sr.h, yp));
             let ir = Rect::tween(&tr.ir, &sr, xp);
-            ui.fill_rect(r, (*tr.illu, ir));
+            ui.fill_rect(r, (tr.illu.clone().into_inner(), ir));
             ui.fill_rect(r, semi_black(0.2 + 0.1 * p));
             if p >= 1. && tr.t > 0. {
                 self.ok_to_transit = true;

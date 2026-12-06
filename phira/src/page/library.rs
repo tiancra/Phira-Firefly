@@ -1,4 +1,4 @@
-﻿prpr_l10n::tl_file!("library");
+prpr_l10n::tl_file!("library");
 
 use super::{FavoritesPage, NextPage, Page, SharedState};
 use crate::{
@@ -1465,7 +1465,7 @@ impl Page for LibraryPage {
                     self.multi_operation_btn.render_shadow(ui, r, t, |ui, path| {
                         ui.fill_path(&path, WHITE);
                         let cr = r.feather(-0.01);
-                        ui.fill_rect(cr, (*self.icons.r#mod, cr, ScaleType::Fit, BLACK));
+                        ui.fill_rect(cr, (self.icons.r#mod.clone().into_inner(), cr, ScaleType::Fit, BLACK));
                     });
                     if self.need_show_multi_operation_menu {
                         self.need_show_multi_operation_menu = false;
@@ -1484,7 +1484,7 @@ impl Page for LibraryPage {
                     self.multi_select_btn.render_shadow(ui, sr, t, |ui, path| {
                         ui.fill_path(&path, WHITE);
                         let ir = Rect::new(sr.x + 0.04, sr.center().y, 0., 0.).feather(0.025);
-                        ui.fill_rect(ir, (*self.icons.select, ir, ScaleType::Fit, BLACK));
+                        ui.fill_rect(ir, (self.icons.select.clone().into_inner(), ir, ScaleType::Fit, BLACK));
                         ui.text(text)
                             .pos((ir.right() + sr.right() - 0.01) / 2., sr.center().y)
                             .size(0.5)
@@ -1506,7 +1506,7 @@ impl Page for LibraryPage {
                     self.multi_select_cancel_btn.render_shadow(ui, r, t, |ui, path| {
                         ui.fill_path(&path, WHITE);
                         let cr = r.feather(-0.01);
-                        ui.fill_rect(cr, (*self.icons.close, cr, ScaleType::Fit, BLACK));
+                        ui.fill_rect(cr, (self.icons.close.clone().into_inner(), cr, ScaleType::Fit, BLACK));
                     });
                     r.x -= r.w + 0.02;
                 }
@@ -1515,7 +1515,7 @@ impl Page for LibraryPage {
                     self.import_btn.render_shadow(ui, r, t, |ui, path| {
                         ui.fill_path(&path, semi_black(0.4));
                         let cr = r.feather(-0.01);
-                        ui.fill_rect(cr, (*self.icons.plus, cr, ScaleType::Fit));
+                        ui.fill_rect(cr, (self.icons.plus.clone().into_inner(), cr, ScaleType::Fit));
                     });
                     r.x -= r.w + 0.02;
                 }
@@ -1524,7 +1524,7 @@ impl Page for LibraryPage {
                     self.filter_btn.render_shadow(ui, r, t, |ui, path| {
                         ui.fill_path(&path, semi_black(0.4));
                         let cr = r.feather(-0.01);
-                        ui.fill_rect(cr, (*self.icons.filter, cr, ScaleType::Fit));
+                        ui.fill_rect(cr, (self.icons.filter.clone().into_inner(), cr, ScaleType::Fit));
                     });
                     r.x -= r.w + 0.02;
                 } else if !multi_select {
@@ -1533,9 +1533,9 @@ impl Page for LibraryPage {
                         ui.fill_path(&path, if active { WHITE } else { semi_black(0.4) });
                         let cr = r.feather(-0.01);
                         if active {
-                            ui.fill_rect(cr, (*self.icons.star, cr, ScaleType::Fit, Color::from_rgba(255, 193, 7, 255)));
+                            ui.fill_rect(cr, (self.icons.star.clone().into_inner(), cr, ScaleType::Fit, Color::from_rgba(255, 193, 7, 255)));
                         } else {
-                            ui.fill_rect(cr, (*self.icons.star_outline, cr, ScaleType::Fit));
+                            ui.fill_rect(cr, (self.icons.star_outline.clone().into_inner(), cr, ScaleType::Fit));
                         }
                     });
                     r.x -= r.w + 0.02;
@@ -1544,7 +1544,7 @@ impl Page for LibraryPage {
                 self.order_btn.render_shadow(ui, r, t, |ui, path| {
                     ui.fill_path(&path, semi_black(0.4));
                     let cr = r.feather(-0.01);
-                    ui.fill_rect(cr, (*self.icons.order, cr, ScaleType::Fit));
+                    ui.fill_rect(cr, (self.icons.order.clone().into_inner(), cr, ScaleType::Fit));
                 });
                 if self.need_show_order_meta_menu {
                     self.need_show_order_meta_menu = false;
@@ -1590,11 +1590,11 @@ impl Page for LibraryPage {
                 let mut r = r.feather(-0.01);
                 r.w = r.h;
                 if !empty {
-                    ui.fill_rect(r, (*self.icons.close, r, ScaleType::Fit));
+                    ui.fill_rect(r, (self.icons.close.clone().into_inner(), r, ScaleType::Fit));
                     self.search_clr_btn.set(ui, r);
                     r.x += r.w;
                 }
-                ui.fill_rect(r, (*self.icons.search, r, ScaleType::Fit));
+                ui.fill_rect(r, (self.icons.search.clone().into_inner(), r, ScaleType::Fit));
                 ui.text(&self.search_str)
                     .pos(r.right() + 0.01, r.center().y)
                     .anchor(0., 0.5)
@@ -1719,24 +1719,37 @@ impl LibraryPage {
             for i1 in 0..8 {
                 ui1.text("\u{2661}")
                     .pos(0.30 + i1 as f32 * 0.105, bar_y + 0.028)
-                    .anchor(0.5, 0.5).no_baseline().size(0.28)
-                    .color(Color::new(1.0, 0.776, 0.847, 0.10)).draw();
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.28)
+                    .color(Color::new(1.0, 0.776, 0.847, 0.10))
+                    .draw();
             }
             let br = ui1.back_rect();
             ui1.fill_path(&br.feather(-0.004).rounded(br.h * 0.5), Color::new(1.0, 0.58, 0.706, 0.16));
             ui1.text("\u{2190}")
                 .pos(br.center().x, br.center().y)
-                .anchor(0.5, 0.5).no_baseline().size(0.5)
-                .color(accent).draw();
+                .anchor(0.5, 0.5)
+                .no_baseline()
+                .size(0.5)
+                .color(accent)
+                .draw();
             let title_x = br.right() + 0.04;
-            let title_r = ui1.text("Library")
+            let title_r = ui1
+                .text("Library")
                 .pos(title_x, bar_y + bar_h * 0.42)
-                .anchor(0., 0.5).no_baseline().size(0.82)
-                .color(cream).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.82)
+                .color(cream)
+                .draw();
             ui1.text("\u{2665}")
                 .pos(title_r.right() + 0.028, title_r.center().y)
-                .anchor(0., 0.5).no_baseline().size(0.5)
-                .color(accent).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.5)
+                .color(accent)
+                .draw();
             ui1.fill_path(&Rect::new(title_x, bar_y + bar_h - 0.022, title_r.w.min(0.22), 0.006).rounded(0.003), accent_soft);
 
             let btn_h = bar_h - 0.04;
@@ -1747,7 +1760,13 @@ impl LibraryPage {
             let r = Rect::new(bx, btn_y, bw - 0.01, btn_h);
             self.order_btn.render_shadow(ui1, r, rt1, |ui2, path| {
                 ui2.fill_path(&path, dark_bg);
-                ui2.text("Order").pos(r.center().x, r.center().y).anchor(0.5, 0.5).no_baseline().size(0.40).color(WHITE).draw();
+                ui2.text("Order")
+                    .pos(r.center().x, r.center().y)
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.40)
+                    .color(WHITE)
+                    .draw();
             });
             bx -= 0.01;
             let bw1 = 0.16_f32;
@@ -1756,7 +1775,14 @@ impl LibraryPage {
             let search_label = if self.search_str.is_empty() { "Search" } else { &self.search_str };
             self.search_btn.render_shadow(ui1, r1, rt1, |ui3, path| {
                 ui3.fill_path(&path, if self.search_str.is_empty() { dark_bg } else { accent });
-                ui3.text(search_label).pos(r1.center().x, r1.center().y).anchor(0.5, 0.5).no_baseline().size(0.36).max_width(bw1 - 0.02).color(WHITE).draw();
+                ui3.text(search_label)
+                    .pos(r1.center().x, r1.center().y)
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.36)
+                    .max_width(bw1 - 0.02)
+                    .color(WHITE)
+                    .draw();
             });
             bx -= 0.01;
             let bw2 = 0.16_f32;
@@ -1765,12 +1791,24 @@ impl LibraryPage {
             if chosen2 == ChartListType::Local {
                 self.import_btn.render_shadow(ui1, r2, rt1, |ui4, path| {
                     ui4.fill_path(&path, dark_bg);
-                    ui4.text("Import").pos(r2.center().x, r2.center().y).anchor(0.5, 0.5).no_baseline().size(0.40).color(WHITE).draw();
+                    ui4.text("Import")
+                        .pos(r2.center().x, r2.center().y)
+                        .anchor(0.5, 0.5)
+                        .no_baseline()
+                        .size(0.40)
+                        .color(WHITE)
+                        .draw();
                 });
             } else {
                 self.filter_btn.render_shadow(ui1, r2, rt1, |ui5, path| {
                     ui5.fill_path(&path, dark_bg);
-                    ui5.text("Filter").pos(r2.center().x, r2.center().y).anchor(0.5, 0.5).no_baseline().size(0.40).color(WHITE).draw();
+                    ui5.text("Filter")
+                        .pos(r2.center().x, r2.center().y)
+                        .anchor(0.5, 0.5)
+                        .no_baseline()
+                        .size(0.40)
+                        .color(WHITE)
+                        .draw();
                 });
             }
 
@@ -1802,7 +1840,9 @@ impl LibraryPage {
                 let label = self.tabs.title(i2);
                 ui1.text(format!("{} {}", if active { "\u{2665}" } else { "\u{2661}" }, label))
                     .pos(tr.x + 0.036, tr.center().y)
-                    .anchor(0., 0.5).no_baseline().size(0.44)
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.44)
                     .max_width(tr.w - 0.07)
                     .color(if active { WHITE } else { semi_white(0.7) })
                     .draw();
@@ -1827,14 +1867,30 @@ impl LibraryPage {
                 let next_r = Rect::new(pag_row.right() - pw - 0.014, pag_y + 0.012, pw, pag_h - 0.024);
                 self.prev_page_btn.render_shadow(ui1, prev_r, rt1, |ui6, path| {
                     ui6.fill_path(&path, if self.current_page > 0 { accent } else { semi_black(0.4) });
-                    ui6.text("\u{25C0}").pos(prev_r.center().x, prev_r.center().y).anchor(0.5, 0.5).no_baseline().size(0.46).color(WHITE).draw();
+                    ui6.text("\u{25C0}")
+                        .pos(prev_r.center().x, prev_r.center().y)
+                        .anchor(0.5, 0.5)
+                        .no_baseline()
+                        .size(0.46)
+                        .color(WHITE)
+                        .draw();
                 });
                 ui1.text(format!("{} / {}", self.current_page + 1, total_page.max(1)))
                     .pos(pag_row.center().x, pag_y + pag_h * 0.5)
-                    .anchor(0.5, 0.5).no_baseline().size(0.46).color(cream).draw();
+                    .anchor(0.5, 0.5)
+                    .no_baseline()
+                    .size(0.46)
+                    .color(cream)
+                    .draw();
                 self.next_page_btn.render_shadow(ui1, next_r, rt1, |ui7, path| {
                     ui7.fill_path(&path, if self.current_page + 1 < total_page { accent } else { semi_black(0.4) });
-                    ui7.text("\u{25B6}").pos(next_r.center().x, next_r.center().y).anchor(0.5, 0.5).no_baseline().size(0.46).color(WHITE).draw();
+                    ui7.text("\u{25B6}")
+                        .pos(next_r.center().x, next_r.center().y)
+                        .anchor(0.5, 0.5)
+                        .no_baseline()
+                        .size(0.46)
+                        .color(WHITE)
+                        .draw();
                 });
             }
 
@@ -1854,5 +1910,4 @@ impl LibraryPage {
         })?;
         Ok(())
     }
-
 }

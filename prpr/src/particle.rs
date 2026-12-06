@@ -11,6 +11,85 @@
 
 use macroquad::prelude::*;
 use macroquad::window::miniquad::*;
+use miniquad::RenderPass as MiniquadRenderPass;
+
+// Compatibility helpers for the old immediate resource constructors. These
+// still create resources through Miniquad's selected backend, including Vulkan.
+struct Buffer;
+impl Buffer {
+    fn immutable<T>(ctx: &mut Context, kind: BufferType, data: &[T]) -> BufferId {
+        ctx.new_buffer(kind, BufferUsage::Immutable, BufferSource::slice(data))
+    }
+    fn stream(ctx: &mut Context, kind: BufferType, size: usize) -> BufferId {
+        ctx.new_buffer(kind, BufferUsage::Stream, BufferSource::empty::<u8>(size))
+    }
+}
+
+struct Texture;
+impl Texture {
+    fn new_render_texture(ctx: &mut Context, params: TextureParams) -> TextureId {
+        ctx.new_render_texture(params)
+    }
+    fn from_rgba8(ctx: &mut Context, width: u16, height: u16, bytes: &[u8]) -> TextureId {
+        ctx.new_texture_from_rgba8(width, height, bytes)
+    }
+}
+
+struct Shader;
+impl Shader {
+    fn new(ctx: &mut Context, vertex: &str, fragment: &str, meta: ShaderMeta) -> ShaderId {
+        ctx.new_shader(ShaderSource::Glsl { vertex, fragment }, meta)
+            .expect("particle shader compilation failed")
+    }
+}
+
+trait BufferCompat {
+    fn update<T>(&self, ctx: &mut Context, data: &[T]);
+    fn size(&self) -> usize;
+}
+impl BufferCompat for BufferId {
+    fn update<T>(&self, ctx: &mut Context, data: &[T]) {
+        ctx.buffer_update(*self, BufferSource::slice(data));
+    }
+    fn size(&self) -> usize {
+        unsafe { get_internal_gl() }.quad_context.buffer_size(*self)
+    }
+}
+
+trait TextureCompat {
+    fn set_filter(&self, ctx: &mut Context, filter: FilterMode);
+}
+impl TextureCompat for TextureId {
+    fn set_filter(&self, ctx: &mut Context, filter: FilterMode) {
+        ctx.texture_set_filter(*self, filter, MipmapFilterMode::None);
+    }
+}
+
+trait RenderPassCompat {
+    fn new(ctx: &mut Context, color: TextureId, depth: Option<TextureId>) -> Self;
+    fn texture(&self, ctx: &mut Context) -> TextureId;
+}
+impl RenderPassCompat for MiniquadRenderPass {
+    fn new(ctx: &mut Context, color: TextureId, depth: Option<TextureId>) -> Self {
+        ctx.new_render_pass(color, depth)
+    }
+    fn texture(&self, ctx: &mut Context) -> TextureId {
+        ctx.render_pass_color_attachments(*self)[0]
+    }
+}
+
+trait PipelineCompat {
+    fn with_params(ctx: &mut Context, layouts: &[BufferLayout], attributes: &[VertexAttribute], shader: ShaderId, params: PipelineParams) -> Self;
+    fn set_blend(&self, ctx: &mut Context, blend: Option<BlendState>);
+}
+impl PipelineCompat for Pipeline {
+    fn with_params(ctx: &mut Context, layouts: &[BufferLayout], attributes: &[VertexAttribute], shader: ShaderId, params: PipelineParams) -> Self {
+        ctx.new_pipeline(layouts, attributes, shader, params)
+    }
+    fn set_blend(&self, _ctx: &mut Context, _blend: Option<BlendState>) {
+        // Pipeline state is immutable in the current Miniquad API.
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Interpolation {
@@ -221,7 +300,7 @@ pub enum ParticleShape {
 }
 
 impl ParticleShape {
-    fn build_bindings(&self, ctx: &mut miniquad::Context, positions_vertex_buffer: Buffer, texture: Option<Texture2D>) -> Bindings {
+    fn build_bindings(&self, ctx: &mut miniquad::Context, positions_vertex_buffer: BufferId, texture: Option<Texture2D>) -> Bindings {
         let (geometry_vertex_buffer, index_buffer) = match self {
             ParticleShape::Rectangle { aspect_ratio } => {
                 #[rustfmt::skip]
@@ -273,9 +352,7 @@ impl ParticleShape {
         Bindings {
             vertex_buffers: vec![geometry_vertex_buffer, positions_vertex_buffer],
             index_buffer,
-            images: vec![
-                texture.map_or_else(|| Texture::from_rgba8(ctx, 1, 1, &[255, 255, 255, 255]), |texture| texture.raw_miniquad_texture_handle())
-            ],
+            images: vec![texture.map_or_else(|| Texture::from_rgba8(ctx, 1, 1, &[255, 255, 255, 255]), |texture| texture.raw_miniquad_id())],
         }
     }
 }
@@ -404,7 +481,7 @@ struct CpuParticle {
 pub struct Emitter {
     pipeline: Pipeline,
     bindings: Bindings,
-    post_processing_pass: RenderPass,
+    post_processing_pass: MiniquadRenderPass,
     post_processing_pipeline: Pipeline,
     post_processing_bindings: Bindings,
 
@@ -437,7 +514,7 @@ impl Emitter {
         // empty, dynamic instance-data vertex buffer
         let positions_vertex_buffer = Buffer::stream(ctx, BufferType::VertexBuffer, Self::MAX_PARTICLES * std::mem::size_of::<GpuParticle>());
 
-        let bindings = config.shape.build_bindings(ctx, positions_vertex_buffer, config.texture);
+        let bindings = config.shape.build_bindings(ctx, positions_vertex_buffer, config.texture.clone());
 
         let (vertex, fragment) = config
             .material
@@ -454,7 +531,7 @@ impl Emitter {
             let vertex = preprocess_shader(vertex, &config);
             let fragment = preprocess_shader(fragment, &config);
 
-            Shader::new(ctx, &vertex, &fragment, shader::meta()).unwrap()
+            Shader::new(ctx, &vertex, &fragment, shader::meta())
         };
 
         let blend_mode = config.blend_mode.blend_state();
@@ -485,7 +562,7 @@ impl Emitter {
         );
 
         let post_processing_shader =
-            Shader::new(ctx, post_processing_shader::VERTEX, post_processing_shader::FRAGMENT, post_processing_shader::meta()).unwrap();
+            Shader::new(ctx, post_processing_shader::VERTEX, post_processing_shader::FRAGMENT, post_processing_shader::meta());
 
         let post_processing_pipeline = Pipeline::with_params(
             ctx,
@@ -516,7 +593,7 @@ impl Emitter {
             );
             color_img.set_filter(ctx, FilterMode::Nearest);
 
-            RenderPass::new(ctx, color_img, None)
+            MiniquadRenderPass::new(ctx, color_img, None)
         };
 
         let post_processing_bindings = {
@@ -640,7 +717,7 @@ impl Emitter {
             self.bindings = self
                 .config
                 .shape
-                .build_bindings(ctx, self.bindings.vertex_buffers[1], self.config.texture);
+                .build_bindings(ctx, self.bindings.vertex_buffers[1], self.config.texture.clone());
             self.mesh_dirty = false;
         }
         if self.config.emitting {
@@ -776,7 +853,7 @@ impl Emitter {
 
     fn perform_render_pass(&mut self, quad_gl: &QuadGl, ctx: &mut Context) {
         ctx.apply_bindings(&self.bindings);
-        ctx.apply_uniforms(&shader::Uniforms {
+        let uniforms = shader::Uniforms {
             mvp: quad_gl.get_projection_matrix(),
             emitter_position: vec3(self.position.x, self.position.y, 0.0),
             local_coords: if self.config.local_coords { 1.0 } else { 0.0 },
@@ -791,7 +868,8 @@ impl Emitter {
             atlas_end: self.config.atlas.as_ref().map_or(1.0, |a| a.end_index as f32),
             gravity: self.config.gravity,
             linear_accel: self.config.linear_accel,
-        });
+        };
+        ctx.apply_uniforms(UniformsSource::table(&uniforms));
 
         ctx.draw(0, self.bindings.index_buffer.size() as i32 / std::mem::size_of::<u16>() as i32, self.gpu_particles.len() as i32);
     }
@@ -805,19 +883,17 @@ impl Emitter {
         if self.config.post_processing.is_none() {
             let pass = quad_gl.get_active_render_pass();
             if let Some(pass) = pass {
-                ctx.begin_pass(pass, PassAction::Nothing);
+                ctx.begin_pass(Some(pass), PassAction::Nothing);
             } else {
                 ctx.begin_default_pass(PassAction::Nothing);
             }
         } else {
-            ctx.begin_pass(self.post_processing_pass, PassAction::clear_color(0.0, 0.0, 0.0, 0.0));
+            ctx.begin_pass(Some(self.post_processing_pass), PassAction::clear_color(0.0, 0.0, 0.0, 0.0));
         };
 
         ctx.apply_pipeline(&self.pipeline);
         // This is made
-        let (x, y, w, h) = quad_gl
-            .get_viewport()
-            .unwrap_or_else(|| (0, 0, screen_width() as _, screen_height() as _));
+        let (x, y, w, h) = quad_gl.get_viewport();
         ctx.apply_viewport(x, y, w, h);
     }
 
@@ -827,15 +903,13 @@ impl Emitter {
         if self.config.post_processing.is_some() {
             let pass = quad_gl.get_active_render_pass();
             if let Some(pass) = pass {
-                ctx.begin_pass(pass, PassAction::Nothing);
+                ctx.begin_pass(Some(pass), PassAction::Nothing);
             } else {
                 ctx.begin_default_pass(PassAction::Nothing);
             }
 
             ctx.apply_pipeline(&self.post_processing_pipeline);
-            let (x, y, w, h) = quad_gl
-                .get_viewport()
-                .unwrap_or_else(|| (0, 0, screen_width() as _, screen_height() as _));
+            let (x, y, w, h) = quad_gl.get_viewport();
             ctx.apply_viewport(x, y, w, h);
 
             ctx.apply_bindings(&self.post_processing_bindings);
@@ -847,6 +921,13 @@ impl Emitter {
     }
 
     pub fn draw(&mut self, pos: Vec2, dt: f32) {
+        // Keep the simulation clock moving, but avoid flushing the whole
+        // renderer and opening a native pass for idle emitters.
+        if self.gpu_particles.is_empty() && !self.config.emitting {
+            self.current_time += dt;
+            return;
+        }
+
         let mut gl = unsafe { get_internal_gl() };
 
         gl.flush();

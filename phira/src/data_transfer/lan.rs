@@ -169,7 +169,12 @@ impl Sender {
                             Ok(true)
                         }
                         Msg::Pair { .. } => {
-                            write_msg(&mut writer, &Msg::Error { error: "invalid code".to_owned() })?;
+                            write_msg(
+                                &mut writer,
+                                &Msg::Error {
+                                    error: "invalid code".to_owned(),
+                                },
+                            )?;
                             Ok(false)
                         }
                         _ => Ok(false),
@@ -332,7 +337,9 @@ impl Receiver {
     }
 
     pub fn pair(&self, addr: SocketAddr, code: String) -> Result<()> {
-        self.cmd.send(ReceiverCmd::Pair { addr, code }).map_err(|_| anyhow!("transfer thread stopped"))
+        self.cmd
+            .send(ReceiverCmd::Pair { addr, code })
+            .map_err(|_| anyhow!("transfer thread stopped"))
     }
 }
 

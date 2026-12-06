@@ -207,11 +207,19 @@ impl File {
     }
 
     pub async fn fetch(&self) -> Result<Bytes> {
+        self.fetch_with_progress(|_, _| {}).await
+    }
+
+    /// Fetch a file while reporting the number of bytes received.
+    pub async fn fetch_with_progress(&self, on_progress: impl Fn(u64, Option<u64>) + Send + Sync) -> Result<Bytes> {
         async fn fetch_raw(f: &File) -> Result<Response> {
             Ok(f.request().send().await?)
         }
         match cacache::read(&*CACHE_DIR, &self.url).await {
-            Ok(data) => Ok(data.into()),
+            Ok(data) => {
+                on_progress(data.len() as u64, Some(data.len() as u64));
+                Ok(data.into())
+            }
             Err(cacache::Error::EntryNotFound(..)) => {
                 let mut resp = fetch_raw(self).await?;
                 if resp.status().is_redirection() {
@@ -229,7 +237,19 @@ impl File {
                 if !resp.status().is_success() {
                     bail!("{}", resp.text().await?);
                 } else {
-                    let bytes = resp.error_for_status()?.bytes().await?;
+                    let resp = resp.error_for_status()?;
+                    let total = resp.content_length();
+                    on_progress(0, total);
+                    let mut stream = resp.bytes_stream();
+                    let mut data = Vec::new();
+                    let mut received = 0u64;
+                    while let Some(chunk) = futures_util::StreamExt::next(&mut stream).await {
+                        let chunk = chunk?;
+                        received += chunk.len() as u64;
+                        data.extend_from_slice(&chunk);
+                        on_progress(received, total);
+                    }
+                    let bytes = Bytes::from(data);
                     cacache::write(&*CACHE_DIR, &self.url, &bytes).await?;
                     Ok(bytes)
                 }

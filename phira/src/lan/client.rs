@@ -2,11 +2,11 @@
 //!
 //! 处理与局域网服务器的通信
 
-use crate::lan::protocol::{LanConfig, LanMessage, RoomInfo, MemberInfo, AudioDeviceInfo};
+use crate::lan::protocol::{AudioDeviceInfo, LanConfig, LanMessage, MemberInfo, RoomInfo};
 use anyhow::{Context, Result};
 use std::collections::HashMap;
-use std::net::TcpStream;
 use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -72,9 +72,8 @@ impl LanClient {
 
     /// 连接到服务器
     pub fn connect(&mut self) -> Result<()> {
-        let stream = TcpStream::connect(&self.server_addr)
-            .with_context(|| format!("Failed to connect to server: {}", self.server_addr))?;
-        
+        let stream = TcpStream::connect(&self.server_addr).with_context(|| format!("Failed to connect to server: {}", self.server_addr))?;
+
         self.connection = Some(stream);
         *self.running.lock().unwrap() = true;
 
@@ -113,7 +112,20 @@ impl LanClient {
                             continue;
                         }
                         if let Ok(msg) = serde_json::from_str::<LanMessage>(trimmed) {
-                            Self::handle_message(msg, &room_info, &members, &started, &waiting_for_players, &audio_devices, &selected_device, &message_handlers, &started_chart, &server_address, &chart_id, &start_playing);
+                            Self::handle_message(
+                                msg,
+                                &room_info,
+                                &members,
+                                &started,
+                                &waiting_for_players,
+                                &audio_devices,
+                                &selected_device,
+                                &message_handlers,
+                                &started_chart,
+                                &server_address,
+                                &chart_id,
+                                &start_playing,
+                            );
                         }
                     }
                     Err(e) => {
@@ -167,7 +179,11 @@ impl LanClient {
         let handler_msg = msg.clone();
 
         match msg {
-            LanMessage::JoinResponse { success, error, room_info: room } => {
+            LanMessage::JoinResponse {
+                success,
+                error,
+                room_info: room,
+            } => {
                 if success {
                     *room_info.lock().unwrap() = room;
                     info!("Successfully joined room");
@@ -182,7 +198,12 @@ impl LanClient {
                 debug!("Updated member list: {} members", count);
             }
 
-            LanMessage::StartGame { waiting_for_players: wait_flag, chart_path, server_addr, chart_id: host_chart_id } => {
+            LanMessage::StartGame {
+                waiting_for_players: wait_flag,
+                chart_path,
+                server_addr,
+                chart_id: host_chart_id,
+            } => {
                 *started.lock().unwrap() = true;
                 *waiting_for_players.lock().unwrap() = wait_flag;
                 *started_chart.lock().unwrap() = chart_path.clone();
@@ -227,7 +248,11 @@ impl LanClient {
                 }
             }
 
-            LanMessage::WaitingStatus { waiting, ready_count, total_count } => {
+            LanMessage::WaitingStatus {
+                waiting,
+                ready_count,
+                total_count,
+            } => {
                 debug!("Waiting status: {} ({} / {})", waiting, ready_count, total_count);
                 *waiting_for_players.lock().unwrap() = waiting;
             }
@@ -316,7 +341,7 @@ impl LanClient {
     /// 设置当前选择的设备
     pub fn set_selected_device(&mut self, index: usize) -> Result<()> {
         *self.selected_device.lock().unwrap() = index;
-        
+
         // 发送设备设置更新
         let devices = self.audio_devices.lock().unwrap().clone();
         let msg = LanMessage::AudioDevices {

@@ -69,7 +69,6 @@ pub fn classify_panic(info: &str) -> (&'static str, &'static str) {
 }
 
 pub fn write_crash_log(info: &CrashInfo) {
-    
     let log = format!(
         "========== 崩溃记录 ==========\n[{}]\n错误代码: {}\n错误描述: {}\n崩溃信息: {}\n\n",
         info.timestamp, info.code, info.message, info.panic_info
@@ -82,7 +81,6 @@ pub fn write_crash_log(info: &CrashInfo) {
             let _ = file.write_all(log.as_bytes());
         }
         Err(_) => {
-            
             let _ = std::fs::write(&path, log);
         }
     }
@@ -104,7 +102,6 @@ pub fn set_panic_hook() {
             panic_msg
         };
 
-        
         let backtrace = std::backtrace::Backtrace::force_capture();
         let log_detail = format!("{}\n\n调用栈:\n{}", detailed, backtrace);
 
@@ -182,7 +179,6 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
     reset_gl_state();
     clear_background(WHITE);
 
-    
     let font = font.unwrap_or_default();
 
     let sw = screen_width();
@@ -199,7 +195,7 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
         let x = (sw - w) / 2.0;
         let y = sh * 0.25 - h / 2.0;
         draw_texture_ex(
-            logo,
+            &logo,
             x,
             y,
             WHITE,
@@ -210,32 +206,26 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
         );
     }
 
-    
-    
     let (code, message, panic_info) = {
         let guard = CRASH_INFO.lock().unwrap();
         match guard.as_ref() {
             Some(i) => (i.code.clone(), i.message.clone(), i.panic_info.clone()),
             None => {
                 error!("CRASH_INFO is empty when rendering crash screen, using fallback text");
-                (
-                    "0010".to_owned(),
-                    "无法预计的游戏程序失败".to_owned(),
-                    String::new(),
-                )
+                ("0010".to_owned(), "无法预计的游戏程序失败".to_owned(), String::new())
             }
         }
     };
 
     let version_text = format!("PHIRA-FIREFLY {}", env!("CARGO_PKG_VERSION"));
     let version_size = sh * 0.035;
-    let version_dims = measure_text(&version_text, Some(font), version_size as u16, 1.0);
+    let version_dims = measure_text(&version_text, Some(&font), version_size as u16, 1.0);
     draw_text_ex(
         &version_text,
         (sw - version_dims.width) / 2.0,
         sh * 0.55,
         TextParams {
-            font,
+            font: Some(&font),
             font_size: version_size as u16,
             font_scale: 1.0,
             color: Color::new(0.0, 0.0, 0.0, 1.0),
@@ -250,13 +240,13 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
 
     let title = format!("ERROR {}", code);
     let error_size = sh * 0.050;
-    let error_dims = measure_text(&title, Some(font), error_size as u16, 1.0);
+    let error_dims = measure_text(&title, Some(&font), error_size as u16, 1.0);
     draw_text_ex(
         &title,
         (sw - error_dims.width) / 2.0,
         sh * 0.65,
         TextParams {
-            font,
+            font: Some(&font),
             font_size: error_size as u16,
             font_scale: 1.0,
             color: red_color,
@@ -268,14 +258,14 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
     let max_text_width = sw * 0.85;
     let line_height = message_size * 1.3;
     let mut cur_y = sh * 0.72;
-    for line in wrap_text(&message, font, message_size as u16, max_text_width) {
-        let dims = measure_text(&line, Some(font), message_size as u16, 1.0);
+    for line in wrap_text(&message, &font, message_size as u16, max_text_width) {
+        let dims = measure_text(&line, Some(&font), message_size as u16, 1.0);
         draw_text_ex(
             &line,
             (sw - dims.width) / 2.0,
             cur_y,
             TextParams {
-                font,
+                font: Some(&font),
                 font_size: message_size as u16,
                 font_scale: 1.0,
                 color: red_color,
@@ -285,17 +275,11 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
         cur_y += line_height;
     }
 
-    
     let touch_started = touches().iter().any(|t| t.phase == TouchPhase::Started);
-    if touch_started
-        || is_mouse_button_pressed(MouseButton::Left)
-        || is_mouse_button_pressed(MouseButton::Right)
-        || is_key_pressed(KeyCode::Space)
-    {
+    if touch_started || is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right) || is_key_pressed(KeyCode::Space) {
         let new_state = !SHOW_CRASH_DETAIL.load(Ordering::Relaxed);
         SHOW_CRASH_DETAIL.store(new_state, Ordering::Relaxed);
         if new_state {
-            
             refresh_log_cache();
         }
     }
@@ -305,15 +289,15 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
             let panic_size = sh * 0.018;
             let panic_height = panic_size * 1.2;
             cur_y += sh * 0.012;
-            let panic_lines = wrap_text(&panic_info, font, panic_size as u16, max_text_width);
+            let panic_lines = wrap_text(&panic_info, &font, panic_size as u16, max_text_width);
             for line in panic_lines.iter().take(14) {
-                let dims = measure_text(line, Some(font), panic_size as u16, 1.0);
+                let dims = measure_text(line, Some(&font), panic_size as u16, 1.0);
                 draw_text_ex(
                     line,
                     (sw - dims.width) / 2.0,
                     cur_y,
                     TextParams {
-                        font,
+                        font: Some(&font),
                         font_size: panic_size as u16,
                         font_scale: 1.0,
                         color: Color::new(0.3, 0.3, 0.3, 1.0),
@@ -323,18 +307,17 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
                 cur_y += panic_height;
             }
         } else {
-        
-        let info_size = sh * 0.020;
-        let info_height = info_size * 1.35;
-        cur_y += sh * 0.012;
-        let mut draw_line = |text: &str| {
-                let dims = measure_text(text, Some(font), info_size as u16, 1.0);
+            let info_size = sh * 0.020;
+            let info_height = info_size * 1.35;
+            cur_y += sh * 0.012;
+            let mut draw_line = |text: &str| {
+                let dims = measure_text(text, Some(&font), info_size as u16, 1.0);
                 draw_text_ex(
                     text,
                     (sw - dims.width) / 2.0,
                     cur_y,
                     TextParams {
-                        font,
+                        font: Some(&font),
                         font_size: info_size as u16,
                         font_scale: 1.0,
                         color: Color::new(0.3, 0.3, 0.3, 1.0),
@@ -349,25 +332,21 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
             if log_cache.is_empty() {
                 draw_line("crash.log 为空或无权限读取（请确认应用已写入过崩溃记录）");
             } else {
-                for line in wrap_text(&log_cache, font, info_size as u16, max_text_width)
-                    .into_iter()
-                    .take(22)
-                {
+                for line in wrap_text(&log_cache, &font, info_size as u16, max_text_width).into_iter().take(22) {
                     draw_line(&line);
                 }
             }
         }
     } else {
-        
         let hint = "点击屏幕查看崩溃详情";
         let hint_size = sh * 0.022;
-        let hint_dims = measure_text(hint, Some(font), hint_size as u16, 1.0);
+        let hint_dims = measure_text(hint, Some(&font), hint_size as u16, 1.0);
         draw_text_ex(
             hint,
             (sw - hint_dims.width) / 2.0,
             sh * 0.90,
             TextParams {
-                font,
+                font: Some(&font),
                 font_size: hint_size as u16,
                 font_scale: 1.0,
                 color: Color::new(0.55, 0.55, 0.55, 1.0),
@@ -377,7 +356,7 @@ pub fn render_crash_screen(logo: Option<Texture2D>, font: Option<macroquad::text
     }
 }
 
-fn wrap_text(text: &str, font: macroquad::text::Font, font_size: u16, max_width: f32) -> Vec<String> {
+fn wrap_text(text: &str, font: &macroquad::text::Font, font_size: u16, max_width: f32) -> Vec<String> {
     let mut lines = Vec::new();
     for paragraph in text.split('\n') {
         if paragraph.is_empty() {
@@ -387,7 +366,7 @@ fn wrap_text(text: &str, font: macroquad::text::Font, font_size: u16, max_width:
         let mut current_line = String::new();
         for ch in paragraph.chars() {
             let test = format!("{}{}", current_line, ch);
-            let w = measure_text(&test, Some(font), font_size, 1.0).width;
+            let w = measure_text(&test, Some(&font), font_size, 1.0).width;
             if w > max_width && !current_line.is_empty() {
                 lines.push(current_line);
                 current_line = String::new();

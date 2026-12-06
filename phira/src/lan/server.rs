@@ -2,7 +2,7 @@
 //!
 //! 使用 TCP 处理房间通信
 
-use crate::lan::protocol::{LanConfig, LanMessage, RoomInfo, MemberInfo};
+use crate::lan::protocol::{LanConfig, LanMessage, MemberInfo, RoomInfo};
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -67,8 +67,7 @@ impl LanServer {
         let audio_devices = Arc::clone(&self.audio_devices);
         let selected_device = Arc::clone(&self.selected_device);
         let running = Arc::clone(&self.running);
-        let listener = self.listener.try_clone()
-            .with_context(|| "Failed to clone TCP listener")?;
+        let listener = self.listener.try_clone().with_context(|| "Failed to clone TCP listener")?;
         let config = self.config.clone();
 
         Ok(thread::spawn(move || {
@@ -86,7 +85,17 @@ impl LanServer {
                         let selected_device = Arc::clone(&selected_device);
 
                         thread::spawn(move || {
-                            if let Err(e) = Self::handle_client(stream, addr, members, clients, sync_ready, started, waiting_for_players, audio_devices, selected_device) {
+                            if let Err(e) = Self::handle_client(
+                                stream,
+                                addr,
+                                members,
+                                clients,
+                                sync_ready,
+                                started,
+                                waiting_for_players,
+                                audio_devices,
+                                selected_device,
+                            ) {
                                 warn!("Failed to handle client {}: {}", addr, e);
                             }
                         });
@@ -246,19 +255,32 @@ impl LanServer {
                             member.ready = ready;
                         }
                     } // 释放 members 锁，避免后续广播重复加锁导致死锁
-                    // 广播准备状态与成员列表
+                      // 广播准备状态与成员列表
                     Self::broadcast(clients.clone(), LanMessage::PlayerReady { player_name: name, ready })?;
                     Self::broadcast_members(members.clone(), clients.clone(), started.clone(), waiting_for_players.clone())?;
                 }
                 Ok(None)
             }
 
-            LanMessage::StartGame { waiting_for_players: wait_flag, chart_path, server_addr, chart_id } => {
+            LanMessage::StartGame {
+                waiting_for_players: wait_flag,
+                chart_path,
+                server_addr,
+                chart_id,
+            } => {
                 debug!("Start game request");
                 *started.lock().unwrap() = true;
                 *waiting_for_players.lock().unwrap() = wait_flag;
                 // 广播开始游戏给所有成员（含房主谱面与下载地址）
-                Self::broadcast(clients.clone(), LanMessage::StartGame { waiting_for_players: wait_flag, chart_path, server_addr, chart_id })?;
+                Self::broadcast(
+                    clients.clone(),
+                    LanMessage::StartGame {
+                        waiting_for_players: wait_flag,
+                        chart_path,
+                        server_addr,
+                        chart_id,
+                    },
+                )?;
                 Self::broadcast_members(members.clone(), clients.clone(), started.clone(), waiting_for_players.clone())?;
                 Ok(None)
             }
@@ -307,12 +329,7 @@ impl LanServer {
     fn broadcast(clients: Arc<Mutex<Vec<(String, TcpStream)>>>, msg: LanMessage) -> Result<()> {
         let msg_str = serde_json::to_string(&msg)?;
         let mut clients_guard = clients.lock().unwrap();
-        clients_guard.retain_mut(|(_, stream)| {
-            stream
-                .write_all(msg_str.as_bytes())
-                .and_then(|_| stream.write_all(b"\n"))
-                .is_ok()
-        });
+        clients_guard.retain_mut(|(_, stream)| stream.write_all(msg_str.as_bytes()).and_then(|_| stream.write_all(b"\n")).is_ok());
         Ok(())
     }
 
@@ -329,10 +346,24 @@ impl LanServer {
     }
 
     /// 房主广播开始游戏给所有已加入的成员
-    pub fn broadcast_start(&self, waiting_for_players: bool, chart_path: Option<String>, server_addr: Option<String>, chart_id: Option<i32>) -> Result<()> {
+    pub fn broadcast_start(
+        &self,
+        waiting_for_players: bool,
+        chart_path: Option<String>,
+        server_addr: Option<String>,
+        chart_id: Option<i32>,
+    ) -> Result<()> {
         // 记录房主的“等待其他玩家”开关，供 host_all_ready 判断是否需等所有成员准备
         *self.waiting_for_players.lock().unwrap() = waiting_for_players;
-        Self::broadcast(self.clients.clone(), LanMessage::StartGame { waiting_for_players, chart_path, server_addr, chart_id })
+        Self::broadcast(
+            self.clients.clone(),
+            LanMessage::StartGame {
+                waiting_for_players,
+                chart_path,
+                server_addr,
+                chart_id,
+            },
+        )
     }
 
     /// 获取成员列表（仅通过 TCP 加入的玩家）

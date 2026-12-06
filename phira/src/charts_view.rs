@@ -108,13 +108,11 @@ pub struct ChartsView {
 
     pub multi_select: Option<Vec<ChartRef>>,
 
-    
     pub require_xcsim_login: bool,
 
-    
     #[cfg(feature = "testing")]
     pub lan_manager: Option<Arc<Mutex<crate::lan::LanManager>>>,
-    
+
     #[cfg(feature = "testing")]
     lan_panel: Option<crate::lan::LanPanel>,
 }
@@ -206,7 +204,6 @@ impl ChartsView {
     }
 
     pub fn touch(&mut self, touch: &Touch, t: f32, rt: f32) -> Result<bool> {
-        
         #[cfg(feature = "testing")]
         if let Some(panel) = &mut self.lan_panel {
             if panel.visible() {
@@ -218,8 +215,6 @@ impl ChartsView {
             return Ok(true);
         }
         if self.scroll.touch(touch, t) {
-            
-            
             if let Some(charts) = &mut self.charts {
                 for item in charts.iter_mut() {
                     item.long_touch.reset();
@@ -237,7 +232,6 @@ impl ChartsView {
                     if item.btn.touch(touch, t) {
                         item.long_touch.reset();
                         let handled_by_mp = if self.require_xcsim_login {
-                            
                             false
                         } else {
                             MP_PANEL.with(|it| {
@@ -247,11 +241,7 @@ impl ChartsView {
                                             panel.select_chart(id);
                                             panel.show(rt);
                                         } else {
-                                            
-                                            panel.select_local_chart(
-                                                chart.local_path.clone().unwrap_or_default(),
-                                                chart.info.name.clone(),
-                                            );
+                                            panel.select_local_chart(chart.local_path.clone().unwrap_or_default(), chart.info.name.clone());
                                             panel.show(rt);
                                         }
                                         return true;
@@ -299,12 +289,12 @@ impl ChartsView {
                         }
 
                         button_hit_large();
-                        
+
                         if self.require_xcsim_login && chart.local_path.is_none() && !crate::client::xcsim::is_logged_in() {
                             show_message(tl!("xcsim-need-login")).error();
                             continue;
                         }
-                        
+
                         let download_path = chart.info.id.map(|it| {
                             if self.require_xcsim_login {
                                 format!("xcsim/{it}")
@@ -411,18 +401,17 @@ impl ChartsView {
         self.charts.as_ref().is_some_and(|it| it.first().is_some_and(|item| item.chart.is_none()))
     }
 
-    
     pub fn show_chart_menu_with_lan(&mut self, ui: &mut Ui, t: f32, chart_index: usize) {
         if self.editing_chart == Some(chart_index) && self.need_show_chart_menu {
             self.need_show_chart_menu = false;
             self.chart_menu.set_auto_adjust(Some(ui.screen_rect().nonuniform_feather(-0.03, -0.05)));
-            
+
             let mut options = vec![
                 tl!("select").into_owned(),
                 #[cfg(feature = "testing")]
                 tl!("lan-multiplayer").into_owned(),
             ];
-            
+
             if self.allow_edit {
                 options.extend([
                     tl!("move-to-first").into_owned(),
@@ -431,19 +420,18 @@ impl ChartsView {
                     tl!("move-after").into_owned(),
                 ]);
             }
-            
+
             self.chart_menu.set_options(options);
             self.chart_menu.show(ui, t, Rect::new(0.35, 0.35, 0.3, 0.4));
         }
     }
 
     pub fn update(&mut self, t: f32) -> Result<bool> {
-        
         #[cfg(feature = "testing")]
         if let Some(panel) = &mut self.lan_panel {
             if panel.visible() {
                 panel.update(t)?;
-                
+
                 return Ok(false);
             }
         }
@@ -478,7 +466,7 @@ impl ChartsView {
         if self.chart_menu.changed() {
             let has_header = self.has_header();
             let editing = self.editing_chart.unwrap();
-            
+
             let move_start = if cfg!(feature = "testing") { 2 } else { 1 };
             match self.chart_menu.selected() {
                 0 => {
@@ -487,7 +475,6 @@ impl ChartsView {
                 }
                 #[cfg(feature = "testing")]
                 n if n == move_start - 1 => {
-                    
                     if let Some(manager) = self.lan_manager.clone() {
                         let panel = self.lan_panel.get_or_insert_with(|| crate::lan::LanPanel::new(manager));
                         panel.show(t);
@@ -607,7 +594,11 @@ impl ChartsView {
 
                             item.btn.render_shadow(ui, r, t, |ui, path| {
                                 let xchs = prpr::ui::PREFER_ALT_UI.load(std::sync::atomic::Ordering::Relaxed);
-                            let selected_color = if xchs { Color::from_rgba(255, 148, 180, 255) } else { Color::from_rgba(30, 136, 229, 255) };
+                                let selected_color = if xchs {
+                                    Color::from_rgba(255, 148, 180, 255)
+                                } else {
+                                    Color::from_rgba(30, 136, 229, 255)
+                                };
 
                                 if let Some(chart) = &mut item.chart {
                                     let selected = self.multi_select.as_ref().and_then(|set| {
@@ -671,23 +662,11 @@ impl ChartsView {
                                             .color(c)
                                             .draw();
                                     }
-                                    
-                                    if chart
-                                        .local_path
-                                        .as_deref()
-                                        .is_some_and(|p| p.starts_with("xcsim/"))
-                                    {
-                                        let m = ui
-                                            .text("XC-SIM")
-                                            .pos(r.x + 0.01, r.y + 0.01)
-                                            .size(0.52 * r.w / cw)
-                                            .measure();
+
+                                    if chart.local_path.as_deref().is_some_and(|p| p.starts_with("xcsim/")) {
+                                        let m = ui.text("XC-SIM").pos(r.x + 0.01, r.y + 0.01).size(0.52 * r.w / cw).measure();
                                         ui.fill_path(&m.feather(0.006).rounded(0.01), Color { a: 0.9, ..WHITE });
-                                        ui.text("XC-SIM")
-                                            .pos(r.x + 0.01, r.y + 0.01)
-                                            .size(0.52 * r.w / cw)
-                                            .color(BLACK)
-                                            .draw();
+                                        ui.text("XC-SIM").pos(r.x + 0.01, r.y + 0.01).size(0.52 * r.w / cw).color(BLACK).draw();
                                     }
 
                                     if let Some(pos) = selected {
@@ -702,7 +681,7 @@ impl ChartsView {
                                             .draw_using(&BOLD_FONT);
                                     }
                                 } else {
-                                    ui.fill_path(&path, (*self.icons.r#abstract, r));
+                                    ui.fill_path(&path, (self.icons.r#abstract.clone().into_inner(), r));
                                     ui.fill_path(&path, semi_black(0.2));
                                     let ct = r.center();
                                     use crate::page::coll::{tl as page_tl, L10N_LOCAL};
@@ -721,7 +700,6 @@ impl ChartsView {
         });
         self.chart_menu.render(ui, t, 1.);
 
-        
         #[cfg(feature = "testing")]
         if let Some(panel) = &mut self.lan_panel {
             if panel.visible() {
@@ -738,7 +716,7 @@ impl ChartsView {
                 let p = if transit.back { p } else { 1. - p };
                 let r = Rect::tween(&fr, &ui.screen_rect(), p);
                 let path = r.rounded(0.02 * (1. - p));
-                ui.fill_path(&path, (*transit.chart.illu.texture.1, r.feather(0.01 * (1. - p))));
+                ui.fill_path(&path, (transit.chart.illu.texture.1.clone().into_inner(), r.feather(0.01 * (1. - p))));
                 ui.fill_path(&path, semi_black(0.55));
             }
         }

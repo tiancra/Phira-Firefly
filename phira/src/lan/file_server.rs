@@ -2,7 +2,7 @@
 //!
 //! 房主作为文件服务器，提供谱面文件下载
 
-use crate::lan::protocol::{LanMessage};
+use crate::lan::protocol::LanMessage;
 use anyhow::{Context, Result};
 use std::fs;
 use std::io::{Read, Write};
@@ -27,8 +27,7 @@ pub struct FileServer {
 impl FileServer {
     /// 创建新的文件服务器
     pub fn new(port: u16, chart_dir: String) -> Result<Self> {
-        let listener = TcpListener::bind(format!("0.0.0.0:{}", port))
-            .with_context(|| format!("Failed to bind file server on port {}", port))?;
+        let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).with_context(|| format!("Failed to bind file server on port {}", port))?;
 
         Ok(Self {
             listener,
@@ -90,14 +89,9 @@ impl FileServer {
     }
 
     /// 处理客户端连接
-    fn handle_client(
-        mut stream: TcpStream,
-        addr: std::net::SocketAddr,
-        chart_dir: &str,
-        current_chart: &Arc<Mutex<Option<String>>>,
-    ) -> Result<()> {
+    fn handle_client(mut stream: TcpStream, addr: std::net::SocketAddr, chart_dir: &str, current_chart: &Arc<Mutex<Option<String>>>) -> Result<()> {
         let mut buffer = vec![0u8; 4096];
-        
+
         // 读取请求
         match stream.read(&mut buffer) {
             Ok(0) => {
@@ -150,7 +144,7 @@ impl FileServer {
 
         let path = parts[1];
         let path_parts: Vec<&str> = path.split('/').collect();
-        
+
         if path_parts.len() >= 3 && path_parts[1] == "download" {
             Some(path_parts[2].to_string())
         } else {
@@ -180,12 +174,9 @@ impl FileServer {
 
         // 打包谱面目录为 ZIP
         let zip_data = Self::pack_chart_dir(chart_path)?;
-        
+
         // 发送 HTTP 响应
-        let response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/zip\r\nConnection: close\r\n\r\n",
-            zip_data.len()
-        );
+        let response = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/zip\r\nConnection: close\r\n\r\n", zip_data.len());
         stream.write_all(response.as_bytes())?;
         stream.write_all(&zip_data)?;
         stream.flush()?;
@@ -197,11 +188,10 @@ impl FileServer {
     /// 打包谱面目录为 ZIP
     fn pack_chart_dir(chart_path: &Path) -> Result<Vec<u8>> {
         let mut out = Vec::new();
-        
+
         {
             let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut out));
-            let options = zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Stored);
+            let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
 
             // 递归遍历目录并添加到 ZIP
             Self::add_directory_to_zip(&mut zip, options, chart_path, chart_path)?;
@@ -233,7 +223,7 @@ impl FileServer {
                 // 添加文件
                 let file_name = relative.to_string_lossy();
                 zip.start_file(file_name, options)?;
-                
+
                 let mut file = fs::File::open(&path)?;
                 std::io::copy(&mut file, zip)?;
             }
@@ -262,8 +252,7 @@ impl FileDownloader {
 
     /// 下载谱面
     pub fn download_chart(&self, chart_id: &str, save_dir: &str) -> Result<()> {
-        let mut stream = TcpStream::connect(&self.server_addr)
-            .with_context(|| format!("Failed to connect to file server: {}", self.server_addr))?;
+        let mut stream = TcpStream::connect(&self.server_addr).with_context(|| format!("Failed to connect to file server: {}", self.server_addr))?;
 
         // 发送下载请求
         let request = format!("GET /download/{} HTTP/1.1\r\nHost: {}\r\n\r\n", chart_id, self.server_addr);
@@ -272,23 +261,23 @@ impl FileDownloader {
         // 读取响应
         let mut response = Vec::new();
         let mut buffer = vec![0u8; 4096];
-        
+
         loop {
             match stream.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
                     response.extend_from_slice(&buffer[..n]);
-                    
+
                     // 检查是否收到完整的响应头
                     if let Some(headers_end) = Self::find_headers_end(&response) {
                         let headers = String::from_utf8_lossy(&response[..headers_end]);
                         let body = &response[headers_end..];
-                        
+
                         // 解析响应头
                         if let Some(content_length) = Self::parse_content_length(&headers) {
                             let total_size = content_length as usize;
                             let mut received = body.len();
-                            
+
                             // 继续读取剩余数据
                             while received < total_size {
                                 match stream.read(&mut buffer) {
@@ -296,7 +285,7 @@ impl FileDownloader {
                                     Ok(n) => {
                                         received += n;
                                         response.extend_from_slice(&buffer[..n]);
-                                        
+
                                         // 更新进度
                                         let progress = ((received * 100) / total_size) as u8;
                                         (self.progress_callback)(progress);
@@ -315,10 +304,10 @@ impl FileDownloader {
         // 保存文件（save_dir 为解压目标目录）
         let save_path = format!("{}/{}.zip", save_dir, chart_id);
         fs::write(&save_path, response)?;
-        
+
         // 解压文件到 save_dir
         Self::extract_zip(&save_path, save_dir)?;
-        
+
         // 删除 ZIP 文件
         fs::remove_file(save_path)?;
 
@@ -355,11 +344,11 @@ impl FileDownloader {
     fn extract_zip(zip_path: &str, extract_to: &str) -> Result<()> {
         let file = fs::File::open(zip_path)?;
         let mut archive = zip::ZipArchive::new(file)?;
-        
+
         for i in 0..archive.len() {
             let mut file = archive.by_index(i)?;
             let outpath = format!("{}/{}", extract_to, file.name());
-            
+
             if file.name().ends_with('/') {
                 fs::create_dir_all(&outpath)?;
             } else {
@@ -372,7 +361,7 @@ impl FileDownloader {
                 std::io::copy(&mut file, &mut outfile)?;
             }
         }
-        
+
         Ok(())
     }
 }

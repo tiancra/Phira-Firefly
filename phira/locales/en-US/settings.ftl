@@ -10,6 +10,8 @@ theme = Theme
 
 item-lang = Language
 item-fullscreen = Fullscreen Mode
+item-secondary-display = Secondary Display
+item-secondary-display-sub = Show play info and more on a secondary monitor. Windows only. When enabled, a fullscreen window appears on the secondary monitor (nothing is shown while no secondary monitor is connected; it appears as soon as one is connected and closes when it is disconnected).
 item-offline = Offline Mode
 item-offline-sub = Disable all online functionality.
 item-server-status = Server Status
@@ -146,7 +148,7 @@ about-content =
 item-render-backend = Render Backend
 item-render-backend-sub = Requires restart to take effect
 item-render-backend-auto = Auto
-item-render-backend-wgpu = Vulkan
+item-render-backend-vulkan = Vulkan
 item-render-backend-opengl = OpenGL
 item-perf-monitor = Performance Monitor
 item-perf-monitor-sub = Show FPS/CPU/Memory/GPU/Disk usage in-game top-left

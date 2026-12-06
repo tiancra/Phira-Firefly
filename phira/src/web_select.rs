@@ -699,7 +699,9 @@ pub fn build_scene(song: &SongEntry) -> Result<Box<dyn Scene>> {
 }
 
 fn local_chart_exists(local_path: &str) -> bool {
-    dir::charts().map(|charts| Path::new(&format!("{charts}/{local_path}")).exists()).unwrap_or(false)
+    dir::charts()
+        .map(|charts| Path::new(&format!("{charts}/{local_path}")).exists())
+        .unwrap_or(false)
 }
 
 fn entry_json(key: &str, kind: &str, info: &BriefChartInfo, downloaded: bool) -> Value {
@@ -850,11 +852,8 @@ async fn xcsim_json(page: u64, search: &str) -> (Value, HashMap<String, SongEntr
 /// 拉取官方分区的一页网页数据（50 张 = 两次 25 张的接口请求）。
 async fn fetch_phira_page(ty: Option<i32>, page: u64, search: &str) -> Result<(Vec<Chart>, u64), String> {
     let first = page * (WEB_PAGE_SIZE / API_PAGE_SIZE);
-    let (first_res, second_res) = futures_util::future::join(
-        query_phira_page(ty, first, API_PAGE_SIZE, search),
-        query_phira_page(ty, first + 1, API_PAGE_SIZE, search),
-    )
-    .await;
+    let (first_res, second_res) =
+        futures_util::future::join(query_phira_page(ty, first, API_PAGE_SIZE, search), query_phira_page(ty, first + 1, API_PAGE_SIZE, search)).await;
     let (mut charts, count) = first_res?;
     // 超出末页时第二次请求会失败，直接忽略
     if let Ok((mut rest, _)) = second_res {
@@ -880,9 +879,7 @@ async fn query_phira_page(ty: Option<i32>, page: u64, page_num: u64, search: &st
     match query(page_num).await {
         Ok(res) => Ok(res),
         // 服务器收紧单页上限时退化到更小的页大小
-        Err(err) if page_num > 20 && format!("{err:?}").contains("单页实体数量过多") => {
-            query(20).await.map_err(|err| format!("{err:?}"))
-        }
+        Err(err) if page_num > 20 && format!("{err:?}").contains("单页实体数量过多") => query(20).await.map_err(|err| format!("{err:?}")),
         Err(err) => Err(format!("{err:?}")),
     }
 }
@@ -1042,7 +1039,13 @@ pub fn update_status(status: Option<ExternalStatus>) {
     let value = match status {
         None => json!({ "type": "now", "state": "idle" }),
         Some(ExternalStatus::Preview { name }) => json!({ "type": "now", "state": "preview", "name": name }),
-        Some(ExternalStatus::Playing { name, perfect, good, bad, miss }) => json!({
+        Some(ExternalStatus::Playing {
+            name,
+            perfect,
+            good,
+            bad,
+            miss,
+        }) => json!({
             "type": "now",
             "state": "playing",
             "name": name,
@@ -1103,12 +1106,7 @@ fn sha1(data: &[u8]) -> [u8; 20] {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
                 _ => (b ^ c ^ d, 0xCA62C1D6),
             };
-            let tmp = a
-                .rotate_left(5)
-                .wrapping_add(f)
-                .wrapping_add(e)
-                .wrapping_add(k)
-                .wrapping_add(*word);
+            let tmp = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(*word);
             e = d;
             d = c;
             c = b.rotate_left(30);
@@ -1236,10 +1234,8 @@ fn handle_ws_text(stream: &mut TcpStream, rt: &tokio::runtime::Runtime, payload:
 
 fn handle_websocket(mut stream: TcpStream, req: &Request, rt: &tokio::runtime::Runtime) -> Result<()> {
     let key = req.header("sec-websocket-key").context("missing Sec-WebSocket-Key")?;
-    let response = format!(
-        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
-        ws_accept(key)
-    );
+    let response =
+        format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n", ws_accept(key));
     stream.write_all(response.as_bytes())?;
     stream.flush()?;
     let _ = stream.set_read_timeout(Some(Duration::from_millis(50)));
@@ -1282,11 +1278,7 @@ fn handle_websocket(mut stream: TcpStream, req: &Request, rt: &tokio::runtime::R
                     }
                 }
             }
-            Err(err)
-                if matches!(
-                    err.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
-                ) => {}
+            Err(err) if matches!(err.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
             Err(err) => return Err(err.into()),
         }
     }

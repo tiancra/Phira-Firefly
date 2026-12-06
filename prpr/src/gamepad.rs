@@ -92,10 +92,18 @@ impl GamepadInput {
         const STICK_AXES: [(Axis, Axis); 2] = [(Axis::LeftStickX, Axis::LeftStickY), (Axis::RightStickX, Axis::RightStickY)];
 
         const HIT_BUTTONS: [Button; 12] = [
-            Button::South, Button::East, Button::North, Button::West,
-            Button::LeftTrigger, Button::LeftTrigger2,
-            Button::RightTrigger, Button::RightTrigger2,
-            Button::DPadUp, Button::DPadDown, Button::DPadLeft, Button::DPadRight,
+            Button::South,
+            Button::East,
+            Button::North,
+            Button::West,
+            Button::LeftTrigger,
+            Button::LeftTrigger2,
+            Button::RightTrigger,
+            Button::RightTrigger2,
+            Button::DPadUp,
+            Button::DPadDown,
+            Button::DPadLeft,
+            Button::DPadRight,
         ];
 
         let mut current = std::collections::HashSet::new();
@@ -141,19 +149,25 @@ impl GamepadInput {
                     let pos = raw.clamp_length_max(1.0);
                     if self.sticks[i].is_none() {
                         frame.touches.push(Touch {
-                            id: STICK_IDS[i], phase: TouchPhase::Started,
-                            position: pos, time: f64::NEG_INFINITY,
+                            id: STICK_IDS[i],
+                            phase: TouchPhase::Started,
+                            position: pos,
+                            time: f64::NEG_INFINITY,
                         });
                     }
                     frame.touches.push(Touch {
-                        id: STICK_IDS[i], phase: TouchPhase::Moved,
-                        position: pos, time: f64::NEG_INFINITY,
+                        id: STICK_IDS[i],
+                        phase: TouchPhase::Moved,
+                        position: pos,
+                        time: f64::NEG_INFINITY,
                     });
                     self.sticks[i] = Some(pos);
                 } else if let Some(last) = self.sticks[i].take() {
                     frame.touches.push(Touch {
-                        id: STICK_IDS[i], phase: TouchPhase::Ended,
-                        position: last, time: f64::NEG_INFINITY,
+                        id: STICK_IDS[i],
+                        phase: TouchPhase::Ended,
+                        position: last,
+                        time: f64::NEG_INFINITY,
                     });
                 }
             }
@@ -288,7 +302,11 @@ fn dpad_dir_from_buttons(up: bool, down: bool, left: bool, right: bool) -> Vec2 
     let x = (right as i32) as f32 - (left as i32) as f32;
     let y = (up as i32) as f32 - (down as i32) as f32;
     let v = vec2(x, -y);
-    if v.length_squared() > 0.01 { v.normalize() } else { Vec2::ZERO }
+    if v.length_squared() > 0.01 {
+        v.normalize()
+    } else {
+        Vec2::ZERO
+    }
 }
 
 #[derive(Default, Clone, Copy)]
@@ -314,14 +332,26 @@ pub struct NavState {
 
 impl NavState {
     pub fn new() -> Self {
-        Self { focus_index: 0, phase: 0.0, last_stick_dir: Vec2::ZERO, nav_cooldown: 0.0 }
+        Self {
+            focus_index: 0,
+            phase: 0.0,
+            last_stick_dir: Vec2::ZERO,
+            nav_cooldown: 0.0,
+        }
     }
 
     pub fn update(&mut self, targets: &[FocusTarget], input: NavInput, dt: f32) {
         self.phase += dt * 2.0;
-        if targets.is_empty() { self.focus_index = 0; return; }
-        if self.focus_index >= targets.len() { self.focus_index = 0; }
-        if self.nav_cooldown > 0.0 { self.nav_cooldown -= dt; }
+        if targets.is_empty() {
+            self.focus_index = 0;
+            return;
+        }
+        if self.focus_index >= targets.len() {
+            self.focus_index = 0;
+        }
+        if self.nav_cooldown > 0.0 {
+            self.nav_cooldown -= dt;
+        }
 
         let combined = if input.left_stick.length_squared() > input.dpad_dir.length_squared() {
             input.left_stick
@@ -343,28 +373,39 @@ impl NavState {
             let is_vertical = dir.y.abs() > dir.x.abs();
 
             for (i, target) in targets.iter().enumerate() {
-                if i == self.focus_index { continue; }
+                if i == self.focus_index {
+                    continue;
+                }
                 let tc = target.rect.center();
                 let diff = tc - cc;
                 let len = diff.length();
-                if len < 0.001 { continue; }
+                if len < 0.001 {
+                    continue;
+                }
 
                 let (alignment, dist) = if is_vertical {
                     // Must move in the correct Y direction
-                    if diff.y * dir.y <= 0.0 { continue; }
+                    if diff.y * dir.y <= 0.0 {
+                        continue;
+                    }
                     let alignment = (diff.y / len).abs(); // 0..1, how vertical
                     let dist = diff.y.abs() + diff.x.abs() * 3.0; // penalize horizontal offset
                     (alignment, dist)
                 } else {
                     // Must move in the correct X direction
-                    if diff.x * dir.x <= 0.0 { continue; }
+                    if diff.x * dir.x <= 0.0 {
+                        continue;
+                    }
                     let alignment = (diff.x / len).abs(); // 0..1, how horizontal
                     let dist = diff.x.abs() + diff.y.abs() * 3.0; // penalize vertical offset
                     (alignment, dist)
                 };
 
                 let score = dist / (alignment + 0.3);
-                if score < best_score { best_score = score; best_idx = i; }
+                if score < best_score {
+                    best_score = score;
+                    best_idx = i;
+                }
             }
 
             if best_idx != self.focus_index && best_score < f32::MAX {
@@ -448,10 +489,16 @@ pub fn poll_global() {
         let mut guard = it.borrow_mut();
         let (frame, nav) = guard.poll(dt);
         let raw = guard.get_raw_state();
-        LAST_FRAME.with(|f| { *f.borrow_mut() = frame.clone(); });
+        LAST_FRAME.with(|f| {
+            *f.borrow_mut() = frame.clone();
+        });
         push_pending(frame);
-        LAST_NAV_INPUT.with(|n| { *n.borrow_mut() = nav; });
-        LAST_RAW_STATE.with(|r| { *r.borrow_mut() = raw; });
+        LAST_NAV_INPUT.with(|n| {
+            *n.borrow_mut() = nav;
+        });
+        LAST_RAW_STATE.with(|r| {
+            *r.borrow_mut() = raw;
+        });
     });
 }
 
@@ -486,24 +533,72 @@ pub fn update_nav(targets: &[FocusTarget], input: NavInput, dt: f32) -> NavState
 }
 
 pub fn reset_nav_focus() {
-    NAV_STATE.with(|it| { it.borrow_mut().focus_index = 0; });
-}
-
-pub fn push_nav_touch(pos: Vec2) {
-    let touch = Touch { id: u64::MAX - 3000, phase: TouchPhase::Started, position: pos, time: f64::NEG_INFINITY };
-    push_pending(GamepadFrame {
-        key_delta: 0, keys_down: 0, menu_pressed: false,
-        touches: vec![touch, Touch { id: u64::MAX - 3000, phase: TouchPhase::Ended, position: pos, time: f64::NEG_INFINITY }],
+    NAV_STATE.with(|it| {
+        it.borrow_mut().focus_index = 0;
     });
 }
 
-pub fn push_nav_back() { BACK_PRESSED.with(|it| { *it.borrow_mut() = true; }); }
-pub fn push_nav_multilang() { MULTILANG_PRESSED.with(|it| { *it.borrow_mut() = true; }); }
+pub fn push_nav_touch(pos: Vec2) {
+    let touch = Touch {
+        id: u64::MAX - 3000,
+        phase: TouchPhase::Started,
+        position: pos,
+        time: f64::NEG_INFINITY,
+    };
+    push_pending(GamepadFrame {
+        key_delta: 0,
+        keys_down: 0,
+        menu_pressed: false,
+        touches: vec![
+            touch,
+            Touch {
+                id: u64::MAX - 3000,
+                phase: TouchPhase::Ended,
+                position: pos,
+                time: f64::NEG_INFINITY,
+            },
+        ],
+    });
+}
+
+/// Queue a confirmed in-game assistant touch in the same normalized screen
+/// coordinate space used by the menu focus system.
+pub fn push_agent_touch(id: u64, phase: TouchPhase, pos: Vec2) {
+    let vp = crate::ext::get_viewport();
+    let aspect = vp.2 as f32 / vp.3.max(1) as f32;
+    let pixel =
+        vec2(vp.0 as f32 + (pos.x + 1.0) * 0.5 * vp.2 as f32, screen_height() - (vp.1 + vp.3) as f32 + ((pos.y * aspect + 1.0) * 0.5) * vp.3 as f32);
+    let touch = Touch {
+        id,
+        phase,
+        position: pixel,
+        time: f64::NEG_INFINITY,
+    };
+    push_pending(GamepadFrame {
+        touches: vec![touch],
+        ..Default::default()
+    });
+}
+
+pub fn push_nav_back() {
+    BACK_PRESSED.with(|it| {
+        *it.borrow_mut() = true;
+    });
+}
+pub fn push_nav_multilang() {
+    MULTILANG_PRESSED.with(|it| {
+        *it.borrow_mut() = true;
+    });
+}
 
 thread_local! {
     static BACK_PRESSED: RefCell<bool> = const { RefCell::new(false) };
     static MULTILANG_PRESSED: RefCell<bool> = const { RefCell::new(false) };
 }
 
-pub fn take_back_pressed() -> bool { BACK_PRESSED.with(|it| std::mem::take(&mut *it.borrow_mut())) }
-pub fn take_multilang_pressed() -> bool { MULTILANG_PRESSED.with(|it| std::mem::take(&mut *it.borrow_mut())) }
+pub fn take_back_pressed() -> bool {
+    BACK_PRESSED.with(|it| std::mem::take(&mut *it.borrow_mut()))
+}
+pub fn take_multilang_pressed() -> bool {
+    MULTILANG_PRESSED.with(|it| std::mem::take(&mut *it.borrow_mut()))
+}

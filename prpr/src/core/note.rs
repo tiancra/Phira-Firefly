@@ -1,4 +1,4 @@
-﻿use super::{chart::ChartSettings, BpmList, CtrlObject, JudgeLine, Matrix, Object, Point, Resource};
+use super::{chart::ChartSettings, BpmList, CtrlObject, JudgeLine, Matrix, Object, Point, Resource};
 pub use crate::{
     config::Mods,
     judge::{HitSound, JudgeStatus, LIMIT_BAD},
@@ -106,9 +106,7 @@ fn draw_tex_pts(res: &Resource, texture: Texture2D, order: i8, p: [Point; 4], co
         Vertex::new(p[2].x, p[2].y, 0., sx + sw, sy + sh, color),
         Vertex::new(p[3].x, p[3].y, 0., sx     , sy + sh, color),
     ];
-    res.note_buffer
-        .borrow_mut()
-        .push((order, texture.raw_miniquad_texture_handle().gl_internal_id()), vertices);
+    res.note_buffer.borrow_mut().push(order, texture, vertices);
 }
 
 fn draw_center(res: &Resource, tex: Texture2D, order: i8, scale: f32, color: Color) {
@@ -138,7 +136,14 @@ impl Note {
         // && self.ctrl_obj.is_default()
     }
 
-    pub fn update(&mut self, res: &Resource, parent_rot: f32, parent_tr: &Matrix, ctrl_obj: &mut CtrlObject, line_height: f64) -> Option<super::chart::ParticleEmitRequest> {
+    pub fn update(
+        &mut self,
+        res: &Resource,
+        parent_rot: f32,
+        parent_tr: &Matrix,
+        ctrl_obj: &mut CtrlObject,
+        line_height: f64,
+    ) -> Option<super::chart::ParticleEmitRequest> {
         self.object.set_time(res.time);
         let emit_color = if let JudgeStatus::Hold(perfect, at, ..) = &mut self.judge {
             if res.time > *at {
@@ -242,7 +247,6 @@ impl Note {
             return;
         }
 
-
         let order = self.kind.order();
         let style = if res.config.double_hint && self.multiple_hint {
             &res.res_pack.note_style_mh
@@ -269,7 +273,7 @@ impl Note {
         };
         match self.kind {
             NoteKind::Click => {
-                draw(res, *style.click);
+                draw(res, style.click.clone().into_inner());
             }
             NoteKind::Hold { end_time, end_height } => {
                 res.with_model(self.now_transform(res, ctrl_obj, 0., 0.), |res| {
@@ -297,11 +301,13 @@ impl Note {
                     // TODO (end_height - height) is not always total height
                     draw_tex(
                         res,
-                        **(if res.res_pack.info.hold_repeat {
+                        (if res.res_pack.info.hold_repeat {
                             style.hold_body.as_ref().unwrap()
                         } else {
                             tex
-                        }),
+                        })
+                        .clone()
+                        .into_inner(),
                         order,
                         -scale,
                         bottom,
@@ -328,7 +334,7 @@ impl Note {
                         let hf = vec2(scale, r.h / r.w * scale * ratio);
                         draw_tex(
                             res,
-                            **tex,
+                            tex.clone().into_inner(),
                             order,
                             -scale,
                             bottom - if res.res_pack.info.hold_compact { hf.y } else { hf.y * 2. },
@@ -346,7 +352,7 @@ impl Note {
                     let hf = vec2(scale, r.h / r.w * scale * ratio);
                     draw_tex(
                         res,
-                        **tex,
+                        tex.clone().into_inner(),
                         order,
                         -scale,
                         top - if res.res_pack.info.hold_compact { hf.y } else { 0. },
@@ -361,10 +367,10 @@ impl Note {
                 });
             }
             NoteKind::Flick => {
-                draw(res, *style.flick);
+                draw(res, style.flick.clone().into_inner());
             }
             NoteKind::Drag => {
-                draw(res, *style.drag);
+                draw(res, style.drag.clone().into_inner());
             }
         }
     }
@@ -386,9 +392,9 @@ impl BadNote {
             draw_center(
                 res,
                 match &self.kind {
-                    NoteKind::Click => *style.click,
-                    NoteKind::Drag => *style.drag,
-                    NoteKind::Flick => *style.flick,
+                    NoteKind::Click => style.click.clone().into_inner(),
+                    NoteKind::Drag => style.drag.clone().into_inner(),
+                    NoteKind::Flick => style.flick.clone().into_inner(),
                     _ => unreachable!(),
                 },
                 self.kind.order(),

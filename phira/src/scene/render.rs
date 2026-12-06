@@ -5,6 +5,10 @@
 //! - [`RenderProgressScene`]: progress page that spawns the headless render
 //!   child process and shows progress / fps / ETA.
 
+use crate::{
+    popup::ChooseButton,
+    scene::{TEX_BACKGROUND, TEX_ICON_BACK},
+};
 use anyhow::Result;
 use macroquad::prelude::*;
 use prpr::{
@@ -14,11 +18,7 @@ use prpr::{
     replay::ReplayData,
     scene::{show_message, NextScene, Scene},
     time::TimeManager,
-    ui::{button_hit, rounded_rect_shadow, Dialog, DRectButton, RectButton, ShadowConfig, Ui},
-};
-use crate::{
-    popup::ChooseButton,
-    scene::{TEX_BACKGROUND, TEX_ICON_BACK},
+    ui::{button_hit, rounded_rect_shadow, DRectButton, Dialog, RectButton, ShadowConfig, Ui},
 };
 use serde::Deserialize;
 use std::{
@@ -88,6 +88,7 @@ const RESOLUTIONS: &[(u32, u32)] = &[(1920, 1080), (2560, 1440), (3840, 2160), (
 const FPS_OPTIONS: &[u32] = &[30, 60, 120, 240, 360, 480, 640];
 const CODEC_NAMES: &[&str] = &["H.264", "HEVC", "AV1"];
 const RES_NAMES: &[&str] = &["1920×1080", "2560×1440", "3840×2160", "1280×720"];
+const THREAD_OPTIONS: &[u32] = &[2, 3, 4, 6, 8];
 const ENDING_MIN: f32 = 1.0;
 const ENDING_MAX: f32 = 10.0;
 const ENDING_STEP: f32 = 0.5;
@@ -98,12 +99,7 @@ const REFERENCE_TOP: f32 = 1.125;
 
 /// Left-aligned label of an option row inside the options card.
 fn render_label(ui: &mut Ui, text: &str, x: f32, cy: f32, size: f32) {
-    ui.text(text)
-        .pos(x, cy)
-        .anchor(0., 0.5)
-        .no_baseline()
-        .size(size)
-        .draw();
+    ui.text(text).pos(x, cy).anchor(0., 0.5).no_baseline().size(size).draw();
 }
 
 thread_local! {
@@ -132,6 +128,8 @@ pub struct RenderSettingsScene {
     ending: f32,
     codec_idx: usize,
     hardware: bool,
+    parallel: bool,
+    threads_idx: usize,
 
     btn_render: DRectButton,
     /// Back arrow: same icon and hit rect as every other scene, so it is a
@@ -144,6 +142,8 @@ pub struct RenderSettingsScene {
     btn_fps: ChooseButton,
     btn_codec: ChooseButton,
     btn_hw: DRectButton,
+    btn_parallel: DRectButton,
+    btn_threads: ChooseButton,
 
     bg: Option<SafeTexture>,
     // Client config snapshot
@@ -166,7 +166,14 @@ pub struct RenderSettingsScene {
 }
 
 impl RenderSettingsScene {
-    pub fn new(chart_path: String, info: ChartInfo, cfg: &prpr::config::Config, player_name: String, player_rks: f32, avatar_bytes: Option<Vec<u8>>) -> Self {
+    pub fn new(
+        chart_path: String,
+        info: ChartInfo,
+        cfg: &prpr::config::Config,
+        player_name: String,
+        player_rks: f32,
+        avatar_bytes: Option<Vec<u8>>,
+    ) -> Self {
         // XC-SIM charts live in `data/charts/xcsim`, which is never part of the
         // chart folder name of anything else, so the path is enough to tell.
         let xcsim = chart_path.contains("xcsim");
@@ -180,9 +187,7 @@ impl RenderSettingsScene {
                 crate::get_data()
                     .respacks
                     .get(id - 1)
-                    .and_then(|name| {
-                        crate::dir::respacks().ok().map(|rp| format!("{}/{}", rp, name))
-                    })
+                    .and_then(|name| crate::dir::respacks().ok().map(|rp| format!("{}/{}", rp, name)))
                     .or_else(|| cfg.res_pack_path.clone())
             }
         };
@@ -196,6 +201,8 @@ impl RenderSettingsScene {
             ending: 3.0,
             codec_idx: 0,
             hardware: true,
+            parallel: false,
+            threads_idx: 0,
             btn_render: DRectButton::new(),
             btn_back: RectButton::new(),
             icon_back: None,
@@ -217,6 +224,12 @@ impl RenderSettingsScene {
                 .with_size(0.5)
                 .with_height(0.125),
             btn_hw: DRectButton::new(),
+            btn_parallel: DRectButton::new(),
+            btn_threads: ChooseButton::new()
+                .with_options(THREAD_OPTIONS.iter().map(|n| format!("{n}")).collect())
+                .with_selected(0)
+                .with_size(0.5)
+                .with_height(0.125),
             bg: None,
             player_name,
             player_rks,
@@ -282,6 +295,7 @@ impl Scene for RenderSettingsScene {
         self.btn_res.update(t);
         self.btn_fps.update(t);
         self.btn_codec.update(t);
+        self.btn_threads.update(t);
         if self.btn_res.changed() {
             self.res_idx = self.btn_res.selected();
         }
@@ -291,6 +305,9 @@ impl Scene for RenderSettingsScene {
         if self.btn_codec.changed() {
             self.codec_idx = self.btn_codec.selected();
         }
+        if self.btn_threads.changed() {
+            self.threads_idx = self.btn_threads.selected();
+        }
         // Pick up file dialog result from background thread (desktop only)
         #[cfg(not(target_env = "ohos"))]
         if let Ok(mut guard) = FILE_DIALOG_RESULT.lock() {
@@ -299,7 +316,8 @@ impl Scene for RenderSettingsScene {
                 let c = confirmed.clone();
                 Dialog::plain(
                     "确认渲染".to_string(),
-                    format!("即将渲染到:\n{}\n\n谱面: {}\n内容: {}\n分辨率: {}x{}\n帧率: {}\n编码器: {}\n硬件加速: {}",
+                    format!(
+                        "即将渲染到:\n{}\n\n谱面: {}\n内容: {}\n分辨率: {}x{}\n帧率: {}\n编码器: {}\n硬件加速: {}\n并行渲染: {}",
                         path.display(),
                         self.info.name,
                         if self.replay.is_some() { "回放" } else { "自动演示" },
@@ -308,6 +326,11 @@ impl Scene for RenderSettingsScene {
                         FPS_OPTIONS[self.fps_idx],
                         CODEC_NAMES[self.codec_idx],
                         if self.hardware { "开启" } else { "关闭" },
+                        if self.parallel {
+                            format!("开启（{} 个线程）", THREAD_OPTIONS[self.threads_idx])
+                        } else {
+                            "关闭".to_string()
+                        },
                     ),
                 )
                 .buttons(vec!["取消".to_string(), "开始渲染".to_string()])
@@ -323,9 +346,10 @@ impl Scene for RenderSettingsScene {
         }
         // Pick up pending confirmation — don't consume until confirmed
         let start = PENDING.with(|p| {
-            p.borrow().as_ref().map(|(path, confirmed)| {
-                confirmed.load(Ordering::SeqCst).then(|| path.clone())
-            }).flatten()
+            p.borrow()
+                .as_ref()
+                .map(|(path, confirmed)| confirmed.load(Ordering::SeqCst).then(|| path.clone()))
+                .flatten()
         });
         if let Some(path) = start {
             PENDING.with(|p| *p.borrow_mut() = None);
@@ -356,6 +380,11 @@ impl Scene for RenderSettingsScene {
                 speed: self.speed,
                 ap_fc_indicator: self.ap_fc_indicator,
                 show_acc: self.show_acc,
+                parallel_threads: if self.parallel { THREAD_OPTIONS[self.threads_idx] } else { 1 },
+                segment_index: 0,
+                segment_count: 0,
+                audio_output_path: None,
+                chart_data: None,
             });
         }
         Ok(())
@@ -368,18 +397,18 @@ impl Scene for RenderSettingsScene {
             // Cover the screen (crop the overflow) instead of stretching, the
             // same way the home page draws its background.
             let screen = ui.screen_rect();
-            ui.fill_rect(screen, (**bg, screen));
+            ui.fill_rect(screen, (bg.clone().into_inner(), screen));
         }
         ui.fill_rect(ui.screen_rect(), Color::new(0., 0., 0., 0.7));
 
         let top = ui.top; // y=-top is TOP, y=+top is BOTTOM
-        // On windows that are wider (and therefore shorter) than 16:9 the
-        // whole page is scaled down so the card and the buttons still fit.
+                          // On windows that are wider (and therefore shorter) than 16:9 the
+                          // whole page is scaled down so the card and the buttons still fit.
         let s = (top / REFERENCE_TOP).min(1.);
 
         let content_w: f32 = 1.5;
         let left = -content_w / 2.;
-        let rows = 5usize;
+        let rows = if self.parallel { 7usize } else { 6usize };
         let pad = 0.05 * s;
         // The title sits next to the back arrow, so the header only needs room
         // for itself and for the chart subtitle underneath.
@@ -392,7 +421,11 @@ impl Scene for RenderSettingsScene {
         // Centre the card in the space between the header and the bottom bar.
         let card_top = -top + header_h;
         let card_bottom = top - footer_h - card_h;
-        let card_y = if card_bottom > card_top { (card_top + card_bottom) / 2. } else { card_top };
+        let card_y = if card_bottom > card_top {
+            (card_top + card_bottom) / 2.
+        } else {
+            card_top
+        };
         let label_size = 0.56 * s;
         let value_size = 0.48 * s;
         let ctrl_w = 0.62 * s;
@@ -403,7 +436,7 @@ impl Scene for RenderSettingsScene {
         let back_r = ui.back_rect();
         self.btn_back.set(ui, back_r);
         if let Some(icon) = &self.icon_back {
-            ui.fill_rect(back_r, (**icon, back_r));
+            ui.fill_rect(back_r, (icon.clone().into_inner(), back_r));
         }
         // Title, drawn exactly like the game's own page title: one glyph at a
         // time with a little extra tracking between them.
@@ -437,11 +470,15 @@ impl Scene for RenderSettingsScene {
 
         // Options card
         let card = Rect::new(left, card_y, content_w, card_h);
-        rounded_rect_shadow(ui, card, &ShadowConfig {
-            radius: 0.03,
-            elevation: 0.02,
-            ..Default::default()
-        });
+        rounded_rect_shadow(
+            ui,
+            card,
+            &ShadowConfig {
+                radius: 0.03,
+                elevation: 0.02,
+                ..Default::default()
+            },
+        );
         ui.fill_path(&card.rounded(0.03), Color { a: 0.72, ..ui.background() });
 
         ui.scope(|ui| {
@@ -484,10 +521,19 @@ impl Scene for RenderSettingsScene {
                         render_label(ui, "视频编码器", pad, cy, label_size);
                         self.btn_codec.render(ui, ctrl, t);
                     }
-                    _ => {
+                    4 => {
                         render_label(ui, "硬件加速", pad, cy, label_size);
                         let text = if self.hardware { "开启 (GPU)" } else { "关闭 (CPU)" };
                         self.btn_hw.render_text(ui, ctrl, t, text, value_size, self.hardware);
+                    }
+                    5 => {
+                        render_label(ui, "并行渲染", pad, cy, label_size);
+                        self.btn_parallel
+                            .render_text(ui, ctrl, t, if self.parallel { "开启" } else { "关闭" }, value_size, self.parallel);
+                    }
+                    _ => {
+                        render_label(ui, "渲染线程数", pad, cy, label_size);
+                        self.btn_threads.render(ui, ctrl, t);
                     }
                 }
             }
@@ -502,6 +548,11 @@ impl Scene for RenderSettingsScene {
             CODEC_NAMES[self.codec_idx],
             if self.hardware { "GPU" } else { "CPU" },
         );
+        let summary = if self.parallel {
+            format!("{summary} · 并行 {} 线程", THREAD_OPTIONS[self.threads_idx])
+        } else {
+            summary
+        };
         let btn_w = 0.5 * s;
         let btn_h = 0.13 * s;
         let btn_r = Rect::new(content_w / 2. - btn_w, top - 0.10 * s - btn_h, btn_w, btn_h);
@@ -519,13 +570,18 @@ impl Scene for RenderSettingsScene {
         self.btn_res.render_top(ui, t, 1.0);
         self.btn_fps.render_top(ui, t, 1.0);
         self.btn_codec.render_top(ui, t, 1.0);
+        self.btn_threads.render_top(ui, t, 1.0);
         Ok(())
     }
 
     fn touch(&mut self, tm: &mut TimeManager, touch: &Touch) -> Result<bool> {
         let t = tm.now() as f32;
         // Popups first
-        if self.btn_res.top_touch(touch, t) || self.btn_fps.top_touch(touch, t) || self.btn_codec.top_touch(touch, t) {
+        if self.btn_res.top_touch(touch, t)
+            || self.btn_fps.top_touch(touch, t)
+            || self.btn_codec.top_touch(touch, t)
+            || self.btn_threads.top_touch(touch, t)
+        {
             return Ok(true);
         }
         if self.btn_back.touch(touch) {
@@ -535,7 +591,15 @@ impl Scene for RenderSettingsScene {
             self.go_back = true;
             return Ok(true);
         }
-        if self.btn_res.touch(touch, t) || self.btn_fps.touch(touch, t) || self.btn_codec.touch(touch, t) {
+        if self.btn_res.touch(touch, t)
+            || self.btn_fps.touch(touch, t)
+            || self.btn_codec.touch(touch, t)
+            || (self.parallel && self.btn_threads.touch(touch, t))
+        {
+            return Ok(true);
+        }
+        if self.btn_parallel.touch(touch, t) {
+            self.parallel = !self.parallel;
             return Ok(true);
         }
         if self.btn_hw.touch(touch, t) {
@@ -613,6 +677,8 @@ impl RenderProgressScene {
         let exe = std::env::current_exe()?;
         let mut cmd = Command::new(&exe);
         cmd.arg("render")
+            .arg(format!("--width={}", self.job.width))
+            .arg(format!("--height={}", self.job.height))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -817,9 +883,7 @@ impl Scene for RenderProgressScene {
                         #[cfg(target_os = "windows")]
                         {
                             use std::os::windows::process::CommandExt;
-                            let _ = std::process::Command::new("explorer")
-                                .args(["/select,", path])
-                                .spawn();
+                            let _ = std::process::Command::new("explorer").args(["/select,", path]).spawn();
                         }
                         #[cfg(not(target_os = "windows"))]
                         {

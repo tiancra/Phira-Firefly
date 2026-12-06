@@ -61,12 +61,12 @@ impl Rate {
                 let pos = (i as f32 - 2.) * (pad + s);
                 let r = Rect::new(pos, s / 2., 0., 0.).feather(s / 2.);
                 if self.score >= (i + 1) * 2 {
-                    ui.fill_rect(r, (**icon_star, r, ScaleType::Fit));
+                    ui.fill_rect(r, (icon_star.clone().into_inner(), r, ScaleType::Fit));
                 } else {
-                    ui.fill_rect(r, (**icon_star, r, ScaleType::Fit, cc));
+                    ui.fill_rect(r, (icon_star.clone().into_inner(), r, ScaleType::Fit, cc));
                     if self.score == i * 2 + 1 {
                         let hr = Rect { w: r.w / 2., ..r };
-                        ui.fill_rect(hr, (**icon_star, r, ScaleType::Fit));
+                        ui.fill_rect(hr, (icon_star.clone().into_inner(), r, ScaleType::Fit));
                     }
                 }
             }
@@ -200,7 +200,14 @@ impl RateDialog {
                         ui.scope(|ui| {
                             ui.dy(wr.y + title_h + 0.04);
                             if self.rate_upper.is_some() {
-                                let h = ui.text(tl!("lower-bound")).pos(wr.center().x, 0.).anchor(0.5, 0.).size(0.5).color(muted_text).draw().h;
+                                let h = ui
+                                    .text(tl!("lower-bound"))
+                                    .pos(wr.center().x, 0.)
+                                    .anchor(0.5, 0.)
+                                    .size(0.5)
+                                    .color(muted_text)
+                                    .draw()
+                                    .h;
                                 ui.dy(h + 0.02);
                             } else {
                                 ui.dy(0.03);
@@ -211,7 +218,14 @@ impl RateDialog {
                             }
                             ui.dy(h + 0.03);
                             if let Some(upper) = &mut self.rate_upper {
-                                let h = ui.text(tl!("upper-bound")).pos(wr.center().x, 0.).anchor(0.5, 0.).size(0.5).color(muted_text).draw().h;
+                                let h = ui
+                                    .text(tl!("upper-bound"))
+                                    .pos(wr.center().x, 0.)
+                                    .anchor(0.5, 0.)
+                                    .size(0.5)
+                                    .color(muted_text)
+                                    .draw()
+                                    .h;
                                 ui.dy(h + 0.02);
                                 upper.render(ui, &self.icon_star);
                                 self.rate.score = self.rate.score.min(upper.score);
@@ -224,7 +238,13 @@ impl RateDialog {
                             let r = Rect::new(bx, by, btn_w, bh);
                             self.btn_confirm.render_shadow(ui, r, t, |ui, path| {
                                 ui.fill_path(&path, accent);
-                                ui.text(tl!("confirm")).pos(r.center().x, r.center().y).anchor(0.5, 0.5).no_baseline().size(0.42).color(WHITE).draw();
+                                ui.text(tl!("confirm"))
+                                    .pos(r.center().x, r.center().y)
+                                    .anchor(0.5, 0.5)
+                                    .no_baseline()
+                                    .size(0.42)
+                                    .color(WHITE)
+                                    .draw();
                             });
                             bx -= btn_pad + btn_w;
                             let r = Rect::new(bx, by, btn_w, bh);
@@ -232,13 +252,25 @@ impl RateDialog {
                                 let p = r.rounded(0.008);
                                 ui.fill_path(&p, body_bg);
                                 ui.stroke_path(&p, 0.005, border_col);
-                                ui.text(tl!("cancel")).pos(r.center().x, r.center().y).anchor(0.5, 0.5).no_baseline().size(0.42).color(dark_text).draw();
+                                ui.text(tl!("cancel"))
+                                    .pos(r.center().x, r.center().y)
+                                    .anchor(0.5, 0.5)
+                                    .no_baseline()
+                                    .size(0.42)
+                                    .color(dark_text)
+                                    .draw();
                             });
                         } else {
                             let r = Rect::new(wr.x + btn_pad, by, wr.w - btn_pad * 2., bh);
                             self.btn_tags.render_shadow(ui, r, t, |ui, path| {
                                 ui.fill_path(&path, accent);
-                                ui.text(tl!("filter-by-tags")).pos(r.center().x, r.center().y).anchor(0.5, 0.5).no_baseline().size(0.42).color(WHITE).draw();
+                                ui.text(tl!("filter-by-tags"))
+                                    .pos(r.center().x, r.center().y)
+                                    .anchor(0.5, 0.5)
+                                    .no_baseline()
+                                    .size(0.42)
+                                    .color(WHITE)
+                                    .draw();
                             });
                         }
                         return;

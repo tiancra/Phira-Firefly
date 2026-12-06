@@ -21,7 +21,7 @@ use prpr::{
     ext::{open_url, poll_future, semi_white, LocalTask, RectExt, SafeTexture},
     scene::{request_input, return_input, show_error, show_message, take_input, NextScene},
     task::Task,
-    ui::{Dialog, DRectButton, Scroll, Slider, Ui, PREFER_REDUCED_MOTION},
+    ui::{DRectButton, Dialog, Scroll, Slider, Ui, PREFER_REDUCED_MOTION},
 };
 use prpr_l10n::{LANGS, LANG_NAMES};
 use reqwest::Url;
@@ -229,22 +229,35 @@ impl SettingsPage {
             ui.fill_path(&br.feather(-0.004).rounded(0.02), Color::new(1.0, 0.58, 0.706, 0.14));
             ui.text("\u{2190}")
                 .pos(br.center().x, br.center().y)
-                .anchor(0.5, 0.5).no_baseline().size(0.5)
-                .color(c_accent).draw();
+                .anchor(0.5, 0.5)
+                .no_baseline()
+                .size(0.5)
+                .color(c_accent)
+                .draw();
             let title_x = br.right() + 0.04;
             let title_y = bar_y + HDR_H * 0.38;
-            let st_r = ui.text("Settings")
+            let st_r = ui
+                .text("Settings")
                 .pos(title_x, title_y)
-                .anchor(0., 0.5).no_baseline().size(0.9)
-                .color(c_cream).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.9)
+                .color(c_cream)
+                .draw();
             ui.text("\u{2665}")
                 .pos(st_r.right() + 0.028, st_r.center().y)
-                .anchor(0., 0.5).no_baseline().size(0.5)
-                .color(c_accent).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.5)
+                .color(c_accent)
+                .draw();
             ui.text(section_str)
                 .pos(title_x + 0.002, title_y + 0.058)
-                .anchor(0., 0.5).no_baseline().size(0.40)
-                .color(Color::new(1.0, 0.776, 0.847, 0.8)).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.40)
+                .color(Color::new(1.0, 0.776, 0.847, 0.8))
+                .draw();
             ui.fill_path(&Rect::new(title_x, bar_y + HDR_H - 0.014, 0.13, 0.006).rounded(0.003), c_accent);
 
             let tab_y = bar_y + HDR_H;
@@ -274,7 +287,9 @@ impl SettingsPage {
                 }
                 ui.text(format!("{} {}", if active { "\u{2665}" } else { "\u{2661}" }, self.tabs.title(i)))
                     .pos(tr.x + 0.036, tr.center().y)
-                    .anchor(0., 0.5).no_baseline().size(0.44)
+                    .anchor(0., 0.5)
+                    .no_baseline()
+                    .size(0.44)
                     .max_width(tr.w - 0.07)
                     .color(if active { WHITE } else { semi_white(0.7) })
                     .draw();
@@ -289,8 +304,11 @@ impl SettingsPage {
             ui.fill_path(&Rect::new(panel_x + 0.018, card_top + 0.014, panel_w - 0.036, SECTION_HDR_H - 0.018).rounded(0.018), c_sec_hdr);
             ui.text(section_str)
                 .pos(panel_x + 0.04, sh_r.center().y)
-                .anchor(0., 0.5).no_baseline().size(0.5)
-                .color(c_cream).draw();
+                .anchor(0., 0.5)
+                .no_baseline()
+                .size(0.5)
+                .color(c_cream)
+                .draw();
             // 主题页导入加号：放在顶部标题栏右侧（与"主题"标题同一行）。
             if let SettingListType::Theme = self.tabs.selected() {
                 let ir = Rect::new(sh_r.right() - 0.075, sh_r.center().y - 0.0375, 0.075, 0.075);
@@ -489,7 +507,7 @@ fn render_about(ui: &mut Ui, mut r: Rect, icon: &SafeTexture) -> (f32, f32) {
     let ct = r.center();
     let s = 0.1;
     let ir = Rect::new(ct.x - s, r.y + 0.05, s * 2., s * 2.);
-    ui.fill_path(&ir.rounded(0.02), (**icon, ir));
+    ui.fill_path(&ir.rounded(0.02), (icon.clone().into_inner(), ir));
 
     let staff = &*STAFF_LIST;
     let text = tl!(
@@ -586,9 +604,13 @@ struct GeneralList {
     lang_btn: ChooseButton,
 
     ui_layout_btn: ChooseButton,
+    render_backend_btn: ChooseButton,
+    render_backend_restart_pending: bool,
 
     #[cfg(all(any(target_os = "windows", target_os = "linux"), not(target_env = "ohos")))]
     fullscreen_btn: DRectButton,
+    #[cfg(target_os = "windows")]
+    secondary_display_btn: DRectButton,
 
     cache_btn: DRectButton,
     data_manage_btn: DRectButton,
@@ -629,9 +651,21 @@ impl GeneralList {
             ui_layout_btn: ChooseButton::new()
                 .with_options(vec!["Official".to_string(), "XCHS UI".to_string()])
                 .with_selected(get_data().ui_layout),
+            render_backend_btn: ChooseButton::new()
+                .with_options(vec![
+                    tl!("item-render-backend-opengl").to_string(),
+                    tl!("item-render-backend-vulkan").to_string(),
+                ])
+                .with_selected(match get_data().config.render_backend {
+                    prpr::config::RenderBackend::OpenGl => 0,
+                    prpr::config::RenderBackend::Vulkan => 1,
+                }),
+            render_backend_restart_pending: false,
 
             #[cfg(all(any(target_os = "windows", target_os = "linux"), not(target_env = "ohos")))]
             fullscreen_btn: DRectButton::new(),
+            #[cfg(target_os = "windows")]
+            secondary_display_btn: DRectButton::new(),
 
             cache_btn: DRectButton::new(),
             data_manage_btn: DRectButton::new(),
@@ -662,6 +696,9 @@ impl GeneralList {
             return true;
         }
         if self.ui_layout_btn.top_touch(touch, t) {
+            return true;
+        }
+        if self.render_backend_btn.top_touch(touch, t) {
             return true;
         }
         false
@@ -699,6 +736,9 @@ impl GeneralList {
         if self.ui_layout_btn.touch(touch, t) {
             return Ok(Some(false));
         }
+        if self.render_backend_btn.touch(touch, t) {
+            return Ok(Some(false));
+        }
 
         #[cfg(all(any(target_os = "windows", target_os = "linux"), not(target_env = "ohos")))]
         if self.fullscreen_btn.touch(touch, t) {
@@ -706,6 +746,12 @@ impl GeneralList {
 
             macroquad::window::set_fullscreen(config.fullscreen_mode);
 
+            return Ok(Some(true));
+        }
+        #[cfg(target_os = "windows")]
+        if self.secondary_display_btn.touch(touch, t) {
+            config.secondary_display ^= true;
+            crate::secondary_display::refresh();
             return Ok(Some(true));
         }
 
@@ -778,6 +824,7 @@ impl GeneralList {
     pub fn update(&mut self, t: f32) -> Result<bool> {
         self.lang_btn.update(t);
         self.ui_layout_btn.update(t);
+        self.render_backend_btn.update(t);
         if self.ui_layout_btn.changed() {
             let selected = self.ui_layout_btn.selected();
             get_data_mut().ui_layout = selected;
@@ -793,6 +840,50 @@ impl GeneralList {
             .buttons(vec!["确定".to_string()])
             .listener(|_, _| false)
             .show();
+        }
+        if self.render_backend_btn.changed() {
+            let target = match self.render_backend_btn.selected() {
+                1 => prpr::config::RenderBackend::Vulkan,
+                _ => prpr::config::RenderBackend::OpenGl,
+            };
+            let previous = get_data().config.render_backend;
+            if target != previous && !self.render_backend_restart_pending {
+                self.render_backend_restart_pending = true;
+                let (title, message) = if target != prpr::config::RenderBackend::OpenGl {
+                    ("重要通知", "Vulkan渲染引擎可以大幅提升帧率和渲染延迟，但是部分设备可能出现性能不如OpenGL甚至无法启动的问题。更换渲染引擎后需要重启游戏，是否现在重启？")
+                } else {
+                    ("需要重启", "更换渲染引擎后需要重启游戏，是否现在重启？")
+                };
+                Dialog::plain(title, message)
+                    .buttons(vec!["取消".to_string(), "立即重启".to_string()])
+                    .listener(move |_, index| {
+                        if index == 1 {
+                            let data = get_data_mut();
+                            data.config.render_backend = target;
+                            if let Err(err) = save_data() {
+                                show_error(err);
+                                return false;
+                            }
+                            match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).spawn()) {
+                                Ok(_) => std::process::exit(0),
+                                Err(err) => {
+                                    data.config.render_backend = previous;
+                                    let _ = save_data();
+                                    show_error(anyhow::Error::new(err).context("无法重启游戏"));
+                                }
+                            }
+                        }
+                        false
+                    })
+                    .show();
+            }
+            if target == previous || self.render_backend_restart_pending {
+                self.render_backend_btn.set_selected(match previous {
+                    prpr::config::RenderBackend::OpenGl => 0,
+                    prpr::config::RenderBackend::Vulkan => 1,
+                });
+                self.render_backend_restart_pending = false;
+            }
         }
         let data = get_data_mut();
         if self.lang_btn.changed() {
@@ -840,18 +931,27 @@ impl GeneralList {
             let rt = render_title(ui, tl!("item-lang"), None);
             let w = 0.06;
             let r = Rect::new(rt + 0.01, (ITEM_HEIGHT - w) / 2., w, w);
-            ui.fill_rect(r, (*self.icon_lang, r));
+            ui.fill_rect(r, (self.icon_lang.clone().into_inner(), r));
             self.lang_btn.render(ui, rr, t);
         }
         item! {
             render_title(ui, "UI布局", Some(Cow::Borrowed("选择界面风格，重启游戏后生效")));
             self.ui_layout_btn.render(ui, rr, t);
         }
+        item! {
+            render_title(ui, tl!("item-render-backend"), Some(tl!("item-render-backend-sub")));
+            self.render_backend_btn.render(ui, rr, t);
+        }
 
         #[cfg(all(any(target_os = "windows", target_os = "linux"), not(target_env = "ohos")))]
         item! {
             render_title(ui, tl!("item-fullscreen"), None);
             render_switch(ui, rr, t, &mut self.fullscreen_btn, config.fullscreen_mode);
+        }
+        #[cfg(target_os = "windows")]
+        item! {
+            render_title(ui, tl!("item-secondary-display"), Some(tl!("item-secondary-display-sub")));
+            render_switch(ui, rr, t, &mut self.secondary_display_btn, config.secondary_display);
         }
 
         item! {
@@ -922,6 +1022,7 @@ impl GeneralList {
         }
         self.lang_btn.render_top(ui, t, 1.);
         self.ui_layout_btn.render_top(ui, t, 1.);
+        self.render_backend_btn.render_top(ui, t, 1.);
         (w, h)
     }
 
@@ -1176,7 +1277,9 @@ impl ChartList {
         #[cfg(not(target_os = "android"))]
         if self.vsync_btn.touch(touch, t) {
             config.vsync ^= true;
-            prpr::set_swap_interval(if config.vsync { 1 } else { 0 });
+            if config.render_backend == prpr::config::RenderBackend::OpenGl {
+                prpr::set_swap_interval(if config.vsync { 1 } else { 0 });
+            }
             return Ok(Some(true));
         }
         if self.dynamic_bg_btn.touch(touch, t) {
